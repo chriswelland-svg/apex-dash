@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Apex mark: a bold apex chevron over a three-colour LED bar (green / amber / red). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31,73 L50,33 L58,33 L77,73 L67,73 L54,45 L41,73 Z" />
+    <path
+        android:fillColor="#FFF59E0B"
+        android:pathData="M51,58 L57,58 L60,64 L48,64 Z" />
+    <path
+        android:fillColor="#FF22C55E"
+        android:pathData="M34,79 L46,79 L46,83 L34,83 Z" />
+    <path
+        android:fillColor="#FFF59E0B"
+        android:pathData="M48,79 L60,79 L60,83 L48,83 Z" />
+    <path
+        android:fillColor="#FFFF4D4D"
+        android:pathData="M62,79 L74,79 L74,83 L62,83 Z" />
+</vector>

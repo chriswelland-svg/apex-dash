@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Apex" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/apex_bg</item>
+        <item name="android:colorBackground">@color/apex_bg</item>
+        <item name="android:statusBarColor">@color/apex_bg</item>
+        <item name="android:navigationBarColor">@color/apex_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

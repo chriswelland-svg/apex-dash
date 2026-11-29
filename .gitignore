@@ -1,0 +1,22 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+.claude/
+Thumbs.db
+.DS_Store
+
+# Built apps go on the GitHub Releases page, not in the repo
+*.apk
+*.aab
+
+# Signing key: back this folder up somewhere safe, but never publish it
+keystore/
+*.jks
+*.keystore

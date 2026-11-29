@@ -1,0 +1,148 @@
+# Apex: design spec
+
+A motorsport-style dashboard for an ATOTO Android head unit. Clean, glanceable, and useful every
+drive. It needs **no connection to the car's ECU**: everything comes from GPS, plus the head unit's
+motion sensor if it has one. Track timing, drag timing and drive logging are built in.
+
+This replaces the original "WRX Track Map & Telemetry" blueprint. The core ideas from that plan are
+kept (gate-crossing lap timing, a line colored by braking/throttle/cornering), and the weak spots
+are fixed.
+
+---
+
+## 1. What changed from the original blueprint, and why
+
+| Original plan | Problem | What Apex does instead |
+|---|---|---|
+| G-force from `TYPE_LINEAR_ACCELERATION` + a "Zero Sensors" button | Many head units have no accelerometer/gyro. Subtracting an offset can't correct a tilted dash mount: forward acceleration still leaks into the wrong axes, and hills add gravity. | **G-force from GPS by default**: longitudinal = change in Doppler speed, lateral = speed x turn rate. If an accelerometer exists, Apex **learns the mounting angle by itself** (gravity while parked, "forward" by matching GPS speed changes) and slowly corrects against GPS for hills. No calibration button needed. |
+| Fixed zone thresholds (-0.35 g brake, +0.25 g throttle, 0.45 g corner) | On the street almost nothing crosses those, so the line stays grey. | **Adaptive thresholds**: each is a share of how hard *this* drive is being driven (90th percentile), clamped between street and track limits. |
+| Start/finish must be dropped at the line before driving | Means stopping on track, or guessing. | Press **SET LINE HERE** while crossing it, or **tap your driving line on the map** at any time (even after the session, from the Log). Every lap already driven is re-timed. Saved tracks **load by themselves** when you return. |
+| Sector gates placed by hand | Fiddly. | **Auto sectors**: after the first full lap the lap is split into 3 equal-distance sectors. Splits use timing-screen colors (purple = best ever, green = session best, amber = slower). |
+| Linear interpolation of the crossing time | Off when braking or accelerating over the line. | **Speed-aware interpolation** (constant-acceleration model between fixes). Tested: within 15 ms at 10 Hz and 0.2 s at 1 Hz with GPS noise. |
+| "Ghost/delta vs fastest lap" (method unspecified) | Time- or distance-based deltas drift when you take a different line. | **Position-matched delta**: each fix is projected onto the reference lap's line, searching only a short distance ahead so close-together sections can't be confused. Also shows predicted lap and theoretical best. |
+| Internal GPS assumed good enough; external GPS via mock location | Head-unit GPS is usually 1 Hz (36 m between points at 80 mph). | Everything is designed around 1 Hz: smoothed drawing, interpolated timing, digits that count smoothly between fixes, and accuracy shown honestly on screen. A 10-25 Hz Bluetooth GPS already works through any "mock location" app; native support is on the roadmap. |
+| Torque Pro to localhost:8080 bridge | The Cobb Accessport occupies the OBD port, and piping Torque's web upload to localhost is fragile. | Dropped for v1 (you asked for no ECU tie-in). The engine takes any data source, so an OBD dongle or Cobb log import can be added later. |
+| No head-unit basics | | Full screen, screen always on, landscape, recording continues in the background (foreground service), crash-safe files, GPS time for timestamps (head-unit clocks drift), automatic night palette at local sunset, large touch targets. |
+| Track-only | | **Daily dashboard first**, plus GPS drag timers (0-30, 0-60, 0-100 km/h, 1/8 and 1/4 mile with trap speed, 60-0 braking distance). |
+
+---
+
+## 2. Screens
+
+Left rail: **DRIVE · G-FORCE · METRICS · TRACK · TIMERS · LOG · SETUP**, plus GPS status, recording
+indicator and a GPS-synced clock.
+
+**Skins** (Setup): every screen is drawn from one palette + typeface + panel style, so a skin
+changes the whole dash at once.
+
+| Skin | Look |
+|---|---|
+| MOTORSPORT | Near-black panels, Barlow Condensed, green/amber/red LED strip, amber highlight (v1.0 look) |
+| RALLY | Deep navy and rally-blue panels with cut corners, gold highlights, slanted (italic) numerals, slanted LED blocks |
+| GT | Inspired by GT-car multi-function displays: gunmetal glass panels with silver bezels and instrument headers, Chakra Petch type, orange pointers, cyan-to-red glowing LED bars, a ticked bezel on the G dial |
+
+**Track mode**: opening TRACK blends the palette to red over about half a second while a red band
+sweeps across the screen, like a road car switched into race mode; leaving fades back. Timing
+colours keep their meaning (green gaining, red losing, purple best). Can be switched off.
+
+- **Drive**: huge speed; G circle with your grip shape, a 2-second tail and peak markers, and big
+  G readouts with the direction spelled out (LEFT/RIGHT, BRAKING/ACCEL); heading with a sliding
+  compass tape; altitude; trip distance, drive time, average, max and peak G. LED strip = G-load
+  (or speed).
+- **G-Force**: the G screen. A large friction circle (felt-force convention: braking pushes the
+  dot up) showing your **grip shape** (the convex outline around the most G reached in every
+  direction this drive), a cloud of every point driven, quarter-G rings and axis maxima.
+  Readouts for lateral, longitudinal and total G **hold each peak for 1.5 s** so they can be read
+  at a glance (or show live values). Total shows how much of your best G you're using. Maxima for
+  brake, accel, left and right (with reset), **last corner** (peak lateral G, direction, slowest
+  speed), **last braking zone** (peak G, from/to speed), and a **30-second graph** with lateral and
+  longitudinal lanes. Readings are lightly smoothed and capped at 1.8 g so a pothole or one noisy
+  fix can't set a record.
+- **Metrics** (after the GT-R's driving page): accelerator and braking meters as LED stacks with
+  session-max markers, and a 240-degree steering dial showing turn rate (°/s) with the corner
+  radius (r = v²/a) and a centre-zero lateral G bar. Without pedal or steering sensors the
+  meters show what the inputs achieve: G and rotation.
+- **Track**: live map (rotated to fill the screen once a lap exists) with the line colored by
+  braking/throttle/cornering, the best lap as a ghost, timing lines and the car. Running lap clock,
+  live delta (big, green/red; the LED strip grows from the center), predicted lap, best/last, sectors.
+  Pop-up after each lap ("NEW BEST", "SESSION BEST" or +0.42).
+- **Timers**: arms itself when you stop ("ARMED"), runs on launch, interpolates every target between
+  GPS fixes. Last and best for each, recent runs, honest accuracy note (about ±0.3 s at 1 Hz).
+  **Rolling times** (30–70, 40–60, 50–70, 60–100 mph) are timed inside any continuous pull: the
+  pull ends on a lift (2 mph below its best speed) or a flat spot longer than a gear change, and
+  pulls averaging under 0.15 g aren't recorded.
+- **Log**: every drive saved automatically. Replay with a scrubber and play button, per-lap
+  highlight, **G circle at the cursor** (with that lap's grip shape), a **data-logger trace**
+  (lateral and longitudinal G, plus boost and RPM with a log attached) that scrubs on touch, a
+  lap table with time, **peak and average cornering G** and deltas, **place or move start/finish
+  after the fact**, export to GPX/CSV (Download/Apex), delete.
+- **Accessport logs**: pick the datalog CSV with the system file picker. It's parsed by column
+  name (any monitor layout), then lined up with the drive by matching its Vehicle Speed to GPS
+  speed: every offset is scored (1 s steps, then 0.05 s) with a fitted speed scale, so a speed
+  sensor that reads a few percent off still matches. It's rejected if the best match is poor or
+  the overlap has no real driving in it. The original CSV and the offset are stored with the
+  drive. The replay shows boost, RPM, throttle, gear, coolant and intake temps, feedback knock
+  (red when timing is pulled) and DAM (amber/red when it drops).
+- **Setup**: units, LED strip mode, night mode, demo drive (1 Hz / 10 Hz), drag-timer rollout,
+  delta reference, motion sensor status/reset, full screen, saved tracks, storage, exit.
+
+Layout is drawn on a 1280x720 design canvas and scaled, so it looks the same on 1024x600,
+1280x720 (any density) and wide 1920x720 units.
+
+---
+
+## 3. How it works
+
+```
+GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
+              \                         |                        /
+               +-------------> TelemetryEngine (pure Kotlin) <--+
+                                |  GpsDynamics   -> G from GPS
+                                |  ImuAligner    -> car-frame G from a tilted unit
+                                |  ZoneClassifier-> brake / throttle / corner / coast
+                                |  LapTimer      -> gates, laps, sectors
+                                |  DeltaTracker  -> live delta, predicted lap
+                                |  PerfTimer     -> drag + braking timers
+                                |  RollingTimer  -> 30-70, 40-60, 50-70, 60-100 mph pulls
+                                |  GStats        -> peak hold, grip shape, corners, braking, trace
+                                |  TripComputer  -> distance, times, peaks
+                                v
+        EngineHost (Android): drive start/stop, storage, tracks, pop-ups, night mode
+                                v
+                 Compose UI (DashState snapshot + map model)
+```
+
+- **Drives** start when you pass ~5 mph (including the 30 s before, so a standing start is captured)
+  and end after 20 min parked or 10 min without GPS (car off). Drives under 300 m with no laps or
+  runs are discarded.
+- **Storage**: `files/sessions/<id>/samples.bin` (28 bytes per fix, append-only; readable to the
+  last full record after a power cut) + `meta.json` checkpointed every 30 s. Tracks in
+  `files/tracks/tracks.json`, with each track's best lap kept for cross-session delta.
+- **Night mode**: solar elevation from GPS position and time; switches below -2 deg (dusk).
+
+## 4. Accuracy you can expect
+
+| | Built-in GPS (1 Hz) | 10 Hz+ Bluetooth GPS |
+|---|---|---|
+| Lap time | about ±0.1-0.2 s | about ±0.02-0.05 s |
+| 0-60 / 1/4 mile | about ±0.3 s | about ±0.05 s |
+| G-force (no motion sensor) | updates once per second, smoothed | 10x smoother |
+| Map line | smoothed between points | detailed |
+
+## 5. Code map
+
+```
+app/src/main/java/com/apexdash/
+  core/        pure Kotlin, unit-tested: geo, model, physics, gforce, laps, perf, trip, sun, storage, sim, engine, aplog
+  data/        settings, sessions, tracks, drag results, export
+  sensors/     GPS, accelerometer, demo source
+  service/     EngineHost (orchestration) + foreground TelemetryService
+  ui/          theme + skins, components (LED bar, G circle, compass, map, sectors), screens
+app/src/test/  engine tests against simulator ground truth + Paparazzi screenshots of every screen
+```
+
+## 6. Roadmap
+
+1. Native Bluetooth GPS: NMEA over SPP (Garmin GLO 2, XGPS160, Qstarz) and RaceBox Mini BLE (25 Hz + IMU).
+2. Optional live engine data from an OBD-II BLE dongle (boost, RPM, coolant, throttle, gear) shown as extra tiles. Needs a splitter while the Accessport is plugged in. (Accessport logs can already be added after a drive.)
+3. Track rename, lap comparison overlay (two laps' speed traces), auto-launch when the head unit wakes.

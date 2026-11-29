@@ -1,0 +1,151 @@
+# Apex: motorsport dash for your ATOTO head unit
+
+Speed, G-force, heading, trip stats, lap timing with a live track map, drag timers and a log of
+every drive. Works from GPS alone, so nothing connects to the car's ECU and your Cobb Accessport
+stays plugged in.
+
+<p>
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_gForce.png" width="49%" alt="G-FORCE screen, Motorsport skin">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveRally.png" width="49%" alt="Drive screen, Rally skin">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveGt.png" width="49%" alt="Drive screen, GT skin">
+</p>
+
+**Download:** `Apex-1.2.1.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+(1.7 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
+Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 1.2** (ideas from the GT-R's multi-function display)
+- **METRICS page:** accelerator and braking meters and a steering-style dial showing how fast the
+  car is turning (°/s) and how tight the corner is (radius). Without pedal or steering sensors
+  these come from G-force and speed.
+- **Rolling times** on TIMERS: 30–70, 40–60, 50–70 and 60–100 mph, timed whenever you pull hard
+  through both speeds (not just from a stop). Gentle acceleration doesn't count.
+- **G replay in LOG:** replay a drive with the G circle and a G trace moving with the map (tap or
+  drag the trace to jump), plus peak and average cornering G for every lap.
+- **Accessport logs:** add the datalog from a drive and the replay shows boost, RPM, throttle,
+  gear, temperatures, knock and DAM at the cursor, with boost and RPM traces. It lines itself up
+  with the drive by matching vehicle speed to GPS speed.
+
+**New in 1.1**
+- **G-FORCE screen:** a big G circle that draws your grip shape (the most G you've pulled in every
+  direction), readouts that hold each peak for 1.5 s so you can read them, maxima for braking,
+  acceleration, left and right, your last corner's G and slowest speed, your last braking zone,
+  and a 30-second G graph. The Drive screen's G numbers are bigger and spell out LEFT/RIGHT and
+  BRAKING/ACCEL.
+- **Skins** (*Setup > Skin*): MOTORSPORT (the original), RALLY (deep blue and gold, slanted
+  numbers) and GT (a GT-car multi-function display: gunmetal panels, silver bezels, orange pointers).
+- **Track mode goes red:** opening TRACK sweeps the dash to red, like a car switched into race
+  mode, and it fades back when you leave. Switch it off under *Setup > Track screen colors*.
+
+---
+
+## Install on the ATOTO
+
+**USB stick (simplest)**
+1. Download the APK from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+   and copy it onto a USB stick (FAT32/exFAT). If the head unit is online you can also open that
+   page in its browser and tap the APK, then continue from step 3.
+2. Plug it into the head unit, open the **File Manager** app, find the stick and tap the APK.
+3. If Android blocks it, allow installs for the file manager: *Settings > Apps > Special app
+   access > Install unknown apps > File Manager > Allow* (older units: *Settings > Security >
+   Unknown sources*). Tap the APK again and choose **Install**, then **Open**.
+
+**Wi-Fi debugging (handy for updates)**, if you enable Developer options on the head unit:
+
+```bash
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" connect <head-unit-ip>:5555
+```
+
+```bash
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.2.1.apk
+```
+
+Installing a newer APK over the old one keeps your drives, tracks and bests.
+
+## First run
+
+- **Allow location** when asked. That's all Apex needs. Allow notifications too: the small
+  notification is what keeps recording going while you're in music or maps.
+- **Try it parked:** *Setup > Demo drive > 1 Hz* plays a simulated track session. You'll see the
+  map draw, lap pop-ups, live delta, sectors, a 0-60 run and a 60-0 stop. *10 Hz* shows what a
+  faster GPS looks like. **Turn demo off before driving.**
+- **Full screen** hides the head unit's bars. Swipe in from an edge to get them back, or switch it
+  off in Setup.
+- **Motion sensor:** if your unit has an accelerometer, Apex lines it up with the car by itself.
+  Park on level ground for a few seconds, then accelerate and brake in a straight line a couple of
+  times. *Setup* shows its status. With no sensor, G-force comes from GPS.
+
+## Using it
+
+- **Drives record by themselves** once you're moving and end after 20 minutes parked or when the
+  car is switched off. Find them under **LOG**.
+- **G-force:** the dot moves the way you're pushed (up when braking, down when accelerating,
+  towards the outside of a turn). The outline is your grip shape for this drive; **RESET** on the
+  G-FORCE screen starts it fresh (the drive's log keeps its peak). *Setup > G readouts > Live*
+  shows live numbers instead of held peaks.
+- **Lap timing:** on **TRACK**, press **SET LINE HERE** as you cross the start/finish line. You can
+  also tap your driving line on the map, even after you've driven. Earlier laps are timed too.
+  Sectors appear after the first full lap. The track is saved and loads by itself next time you're there.
+- **Drag timers:** stop, wait for **ARMED**, launch. 0-30, 0-60, 0-100 km/h, 1/8 and 1/4 mile
+  (with trap speed) are timed automatically. Any hard stop from 60 mph records 60-0 distance.
+  Only on closed roads or at the strip.
+- **Export:** open a drive in **LOG > GPX/CSV**. Files go to *Download/Apex* on the head unit.
+- **Accessport logs:** datalog on the Accessport as usual, with **Vehicle Speed** among the logged
+  monitors (that's what lines the log up with the drive). Copy the log's CSV to a USB stick, plug
+  it into the head unit, open the drive in **LOG** and tap **ADD LOG**. The log is kept with the
+  drive. **REMOVE** takes it off again.
+- **Rolling times** pop up after a hard pull on the road. During a launch from a stop, or with a
+  track loaded, they're recorded quietly on **TIMERS** instead.
+
+## Faster GPS (optional)
+
+The built-in GPS updates once a second. For sharper maps and drag times, a 10-25 Hz Bluetooth GPS
+(Garmin GLO 2, Dual XGPS160, Qstarz, RaceBox) already works today. Install a Bluetooth GPS app that
+supports **mock location**, pick it under *Developer options > Select mock location app*, and Apex
+uses the faster fixes automatically. The rail shows the rate (for example "GPS 10 HZ").
+
+---
+
+## Building from source
+
+Already set up on this PC: JDK 17 in `%USERPROFILE%\.jdks`, Android SDK in
+`%LOCALAPPDATA%\Android\Sdk` (`local.properties` points to it). You can also open this folder in
+Android Studio.
+
+```bash
+gradlew.bat assembleRelease
+```
+
+The APK lands in `app/build/outputs/apk/release/app-release.apk`.
+
+```bash
+gradlew.bat testDebugUnitTest
+```
+
+Runs the 40 engine tests (lap, delta, drag, rolling, braking and G-force statistics checked
+against the simulator's exact answers, plus Accessport log parsing and alignment) and the 30
+screen renders (every screen, all three skins, night mode, track mode and 1024x600).
+
+```bash
+gradlew.bat recordPaparazziDebug
+```
+
+Re-renders the screenshots after UI changes.
+
+**Back up the `keystore/` folder.** It holds the signing key. Updates must be signed with the same
+key, or Android makes you uninstall first, which deletes your drives. The folder is deliberately
+not in this repository. Without it, release builds are signed with the debug key: they install
+fine, but can't update an APK signed with the real key.
+
+If Gradle fails with *"Unable to establish loopback connection"* (happens in some sandboxed shells
+on Windows), set this first:
+
+```bash
+set JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:\Users\Public\apex-jtmp
+```
+
+## Credits
+
+Barlow Condensed font by Jeremy Tribby, SIL Open Font License (`licenses/BarlowCondensed-OFL.txt`).
+Chakra Petch font by Cadson Demak, SIL Open Font License (`licenses/ChakraPetch-OFL.txt`).

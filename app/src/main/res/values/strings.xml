@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Apex</string>
+    <string name="notif_channel">Recording</string>
+    <string name="notif_title">Apex is running</string>
+    <string name="notif_text">Recording your drive</string>
+</resources>

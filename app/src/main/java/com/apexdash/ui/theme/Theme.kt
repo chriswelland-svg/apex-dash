@@ -1,0 +1,486 @@
+package com.apexdash.ui.theme
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.apexdash.R
+import com.apexdash.core.model.Zone
+import com.apexdash.data.SkinId
+
+/**
+ * Every colour on the dash. "accent" is the skin's highlight (selected tab, buttons, the G dot);
+ * green / amber / red / purple keep their meaning in every skin (gaining, cornering, losing, best).
+ */
+@Immutable
+data class Palette(
+    val bg: Color,
+    val tile: Color,
+    /** Top of the tile's vertical gradient (equal to [tile] for flat panels). */
+    val tileTop: Color,
+    val tileBorder: Color,
+    /** Bezel gradient for skins with metal-look borders (equal to [tileBorder] otherwise). */
+    val bevelHi: Color,
+    val bevelLo: Color,
+    val tileHi: Color,
+    val text: Color,
+    val textDim: Color,
+    val label: Color,
+    val faint: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val green: Color,
+    val amber: Color,
+    val red: Color,
+    val purple: Color,
+    val blue: Color,
+    val slate: Color,
+    val ledOff: Color,
+    val ledLow: Color,
+    val ledMid: Color,
+    val ledHigh: Color,
+) {
+    fun zone(z: Zone): Color = when (z) {
+        Zone.BRAKE -> red
+        Zone.THROTTLE -> green
+        Zone.CORNER -> amber
+        Zone.COAST -> slate
+    }
+}
+
+fun lerp(a: Palette, b: Palette, t: Float): Palette = Palette(
+    bg = lerp(a.bg, b.bg, t),
+    tile = lerp(a.tile, b.tile, t),
+    tileTop = lerp(a.tileTop, b.tileTop, t),
+    tileBorder = lerp(a.tileBorder, b.tileBorder, t),
+    bevelHi = lerp(a.bevelHi, b.bevelHi, t),
+    bevelLo = lerp(a.bevelLo, b.bevelLo, t),
+    tileHi = lerp(a.tileHi, b.tileHi, t),
+    text = lerp(a.text, b.text, t),
+    textDim = lerp(a.textDim, b.textDim, t),
+    label = lerp(a.label, b.label, t),
+    faint = lerp(a.faint, b.faint, t),
+    accent = lerp(a.accent, b.accent, t),
+    onAccent = lerp(a.onAccent, b.onAccent, t),
+    green = lerp(a.green, b.green, t),
+    amber = lerp(a.amber, b.amber, t),
+    red = lerp(a.red, b.red, t),
+    purple = lerp(a.purple, b.purple, t),
+    blue = lerp(a.blue, b.blue, t),
+    slate = lerp(a.slate, b.slate, t),
+    ledOff = lerp(a.ledOff, b.ledOff, t),
+    ledLow = lerp(a.ledLow, b.ledLow, t),
+    ledMid = lerp(a.ledMid, b.ledMid, t),
+    ledHigh = lerp(a.ledHigh, b.ledHigh, t),
+)
+
+// ---------------------------------------------------------------------------------- palettes
+
+/** MOTORSPORT: near-black panels, white numerals, amber highlight, green/amber/red LEDs. */
+val MotorsportDay = Palette(
+    bg = Color(0xFF0A0B0D),
+    tile = Color(0xFF14171C),
+    tileTop = Color(0xFF14171C),
+    tileBorder = Color(0xFF23272E),
+    bevelHi = Color(0xFF23272E),
+    bevelLo = Color(0xFF23272E),
+    tileHi = Color(0xFF1D222A),
+    text = Color(0xFFFFFFFF),
+    textDim = Color(0xFFC3CBD6),
+    label = Color(0xFF8B93A1),
+    faint = Color(0xFF2E343D),
+    accent = Color(0xFFF59E0B),
+    onAccent = Color(0xFF1A1205),
+    green = Color(0xFF22C55E),
+    amber = Color(0xFFF59E0B),
+    red = Color(0xFFFF4D4D),
+    purple = Color(0xFFB57BFF),
+    blue = Color(0xFF3B82F6),
+    slate = Color(0xFF5B6B82),
+    ledOff = Color(0xFF181C22),
+    ledLow = Color(0xFF22C55E),
+    ledMid = Color(0xFFF59E0B),
+    ledHigh = Color(0xFFFF4D4D),
+)
+
+/** After dark: lower white level and deeper colours so the screen doesn't glare. */
+val MotorsportNight = MotorsportDay.copy(
+    bg = Color(0xFF050607),
+    tile = Color(0xFF0C0E11),
+    tileTop = Color(0xFF0C0E11),
+    tileBorder = Color(0xFF181B20),
+    bevelHi = Color(0xFF181B20),
+    bevelLo = Color(0xFF181B20),
+    tileHi = Color(0xFF14181D),
+    text = Color(0xFFC9CED6),
+    textDim = Color(0xFF99A2AD),
+    label = Color(0xFF5F6773),
+    faint = Color(0xFF22272E),
+    accent = Color(0xFFC9850C),
+    onAccent = Color(0xFF140D02),
+    green = Color(0xFF1C9E4C),
+    amber = Color(0xFFC9850C),
+    red = Color(0xFFD64040),
+    purple = Color(0xFF9563D6),
+    slate = Color(0xFF465366),
+    ledOff = Color(0xFF101317),
+    ledLow = Color(0xFF1C9E4C),
+    ledMid = Color(0xFFC9850C),
+    ledHigh = Color(0xFFD64040),
+)
+
+/** RALLY: deep navy, rally-blue panels, gold details, slanted numerals. */
+val RallyDay = Palette(
+    bg = Color(0xFF081534),
+    tile = Color(0xFF0B1B42),
+    tileTop = Color(0xFF10275A),
+    tileBorder = Color(0xFF1D3A7A),
+    bevelHi = Color(0xFF1D3A7A),
+    bevelLo = Color(0xFF1D3A7A),
+    tileHi = Color(0xFF12295C),
+    text = Color(0xFFFFFFFF),
+    textDim = Color(0xFFCAD6F0),
+    label = Color(0xFF9FB3DF),
+    faint = Color(0xFF22407E),
+    accent = Color(0xFFE0B040),
+    onAccent = Color(0xFF1C1400),
+    green = Color(0xFF2EDB7A),
+    amber = Color(0xFFFFB627),
+    red = Color(0xFFFF5468),
+    purple = Color(0xFFC18BFF),
+    blue = Color(0xFF4CC2FF),
+    slate = Color(0xFF5F78AA),
+    ledOff = Color(0xFF0E2152),
+    ledLow = Color(0xFF3A7BFF),
+    ledMid = Color(0xFFE0B040),
+    ledHigh = Color(0xFFFF5468),
+)
+
+val RallyNight = RallyDay.copy(
+    bg = Color(0xFF040B1E),
+    tile = Color(0xFF07122E),
+    tileTop = Color(0xFF0A1A3E),
+    tileBorder = Color(0xFF13285A),
+    bevelHi = Color(0xFF13285A),
+    bevelLo = Color(0xFF13285A),
+    tileHi = Color(0xFF0C1C44),
+    text = Color(0xFFC9D3E8),
+    textDim = Color(0xFF9AAAC9),
+    label = Color(0xFF6B80AC),
+    faint = Color(0xFF172E60),
+    accent = Color(0xFFB38C2E),
+    onAccent = Color(0xFF120D00),
+    green = Color(0xFF1FA65A),
+    amber = Color(0xFFC98F1E),
+    red = Color(0xFFCC4253),
+    purple = Color(0xFF9A6FD0),
+    blue = Color(0xFF3A96C9),
+    slate = Color(0xFF475C86),
+    ledOff = Color(0xFF0A173A),
+    ledLow = Color(0xFF2A5CC4),
+    ledMid = Color(0xFFB38C2E),
+    ledHigh = Color(0xFFCC4253),
+)
+
+/** GT: a Japanese GT multi-function display. Gunmetal glass, silver bezels, orange pointers. */
+val GtDay = Palette(
+    bg = Color(0xFF06080B),
+    tile = Color(0xFF0C1015),
+    tileTop = Color(0xFF161C25),
+    tileBorder = Color(0xFF2A313B),
+    bevelHi = Color(0xFF6A7381),
+    bevelLo = Color(0xFF1B2028),
+    tileHi = Color(0xFF19202A),
+    text = Color(0xFFF3F6FA),
+    textDim = Color(0xFFC3CBD6),
+    label = Color(0xFF97A2B1),
+    faint = Color(0xFF2A323D),
+    accent = Color(0xFFFF8A1F),
+    onAccent = Color(0xFF1F1000),
+    green = Color(0xFF3DDC84),
+    amber = Color(0xFFFFC02E),
+    red = Color(0xFFFF4A3D),
+    purple = Color(0xFFB98CFF),
+    blue = Color(0xFF3FB6FF),
+    slate = Color(0xFF5F6B7D),
+    ledOff = Color(0xFF151A21),
+    ledLow = Color(0xFF3FB6FF),
+    ledMid = Color(0xFFFF8A1F),
+    ledHigh = Color(0xFFFF3B30),
+)
+
+val GtNight = GtDay.copy(
+    bg = Color(0xFF030405),
+    tile = Color(0xFF080B0F),
+    tileTop = Color(0xFF0E1218),
+    tileBorder = Color(0xFF1B2028),
+    bevelHi = Color(0xFF434B57),
+    bevelLo = Color(0xFF11151B),
+    tileHi = Color(0xFF10151C),
+    text = Color(0xFFCBD2DB),
+    textDim = Color(0xFF9EA8B5),
+    label = Color(0xFF6E7886),
+    faint = Color(0xFF1D232B),
+    accent = Color(0xFFD2711A),
+    onAccent = Color(0xFF170C00),
+    green = Color(0xFF2EAE68),
+    amber = Color(0xFFCC9A24),
+    red = Color(0xFFD23D33),
+    purple = Color(0xFF9570D0),
+    blue = Color(0xFF3393CC),
+    slate = Color(0xFF4A5462),
+    ledOff = Color(0xFF0E1217),
+    ledLow = Color(0xFF3393CC),
+    ledMid = Color(0xFFD2711A),
+    ledHigh = Color(0xFFD23D33),
+)
+
+/**
+ * Track mode: the dash goes red, like a road car switched into its race setting. Panels, borders,
+ * labels and the highlight turn red; timing colours (green gaining, red losing, purple best) stay.
+ */
+fun redline(p: Palette, night: Boolean): Palette = if (!night) p.copy(
+    bg = Color(0xFF0C0303),
+    tile = Color(0xFF160707),
+    tileTop = Color(0xFF210A0A),
+    tileBorder = Color(0xFF4C1515),
+    bevelHi = Color(0xFF9A3030),
+    bevelLo = Color(0xFF2A0B0B),
+    tileHi = Color(0xFF260C0C),
+    textDim = Color(0xFFEBCACA),
+    label = Color(0xFFC28B8B),
+    faint = Color(0xFF431A1A),
+    accent = Color(0xFFFF2A1F),
+    onAccent = Color(0xFFFFFFFF),
+    slate = Color(0xFF6E5252),
+    ledOff = Color(0xFF240C0C),
+    ledLow = Color(0xFFFF2A1F),
+    ledMid = Color(0xFFFF2A1F),
+    ledHigh = Color(0xFFFFFFFF),
+) else p.copy(
+    bg = Color(0xFF060101),
+    tile = Color(0xFF0E0404),
+    tileTop = Color(0xFF150606),
+    tileBorder = Color(0xFF2F0C0C),
+    bevelHi = Color(0xFF5C1E1E),
+    bevelLo = Color(0xFF180606),
+    tileHi = Color(0xFF180707),
+    textDim = Color(0xFFB89999),
+    label = Color(0xFF8A5B5B),
+    faint = Color(0xFF2C1010),
+    accent = Color(0xFFD0231A),
+    onAccent = Color(0xFFF5E6E6),
+    slate = Color(0xFF4E3A3A),
+    ledOff = Color(0xFF170707),
+    ledLow = Color(0xFFD0231A),
+    ledMid = Color(0xFFD0231A),
+    ledHigh = Color(0xFFD8C4C4),
+)
+
+// ---------------------------------------------------------------------------------- fonts
+
+val Barlow = FontFamily(
+    Font(R.font.barlow_condensed_regular, FontWeight.Normal),
+    Font(R.font.barlow_condensed_medium, FontWeight.Medium),
+    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+    Font(R.font.barlow_condensed_extrabold, FontWeight.ExtraBold),
+)
+
+val BarlowItalic = FontFamily(
+    Font(R.font.barlow_condensed_medium_italic, FontWeight.Medium, FontStyle.Italic),
+    Font(R.font.barlow_condensed_semibold_italic, FontWeight.SemiBold, FontStyle.Italic),
+    Font(R.font.barlow_condensed_bold_italic, FontWeight.Bold, FontStyle.Italic),
+    Font(R.font.barlow_condensed_extrabold_italic, FontWeight.ExtraBold, FontStyle.Italic),
+)
+
+val ChakraPetch = FontFamily(
+    Font(R.font.chakra_petch_regular, FontWeight.Normal),
+    Font(R.font.chakra_petch_medium, FontWeight.Medium),
+    Font(R.font.chakra_petch_semibold, FontWeight.SemiBold),
+    Font(R.font.chakra_petch_bold, FontWeight.Bold),
+)
+
+// ---------------------------------------------------------------------------------- skins
+
+/** How panels are drawn: flat with a hairline, rally plates with cut corners, or GT glass with a bezel. */
+enum class TileStyle { FLAT, RALLY, BEVEL }
+
+/** LED strip segments: rounded pills, slanted rally blocks, or glowing bars. */
+enum class LedShape { ROUNDED, SLANT, BAR }
+
+@Immutable
+class Skin(
+    val id: SkinId,
+    val title: String,
+    val tagline: String,
+    val day: Palette,
+    val night: Palette,
+    val font: FontFamily,
+    val italic: Boolean,
+    /** Wider typefaces are drawn smaller so every layout keeps the same proportions. */
+    val sizeScale: Float,
+    val tileStyle: TileStyle,
+    val radius: Float,
+    val ledShape: LedShape,
+) {
+    fun palette(night: Boolean) = if (night) this.night else day
+}
+
+object Skins {
+    val Motorsport = Skin(
+        SkinId.MOTORSPORT, "MOTORSPORT", "Race-car dash",
+        MotorsportDay, MotorsportNight, Barlow, italic = false, sizeScale = 1f,
+        tileStyle = TileStyle.FLAT, radius = 5f, ledShape = LedShape.ROUNDED,
+    )
+    val Rally = Skin(
+        SkinId.RALLY, "RALLY", "Blue and gold stage dash",
+        RallyDay, RallyNight, BarlowItalic, italic = true, sizeScale = 1f,
+        tileStyle = TileStyle.RALLY, radius = 3f, ledShape = LedShape.SLANT,
+    )
+    val Gt = Skin(
+        SkinId.GT, "GT", "Multi-function display",
+        GtDay, GtNight, ChakraPetch, italic = false, sizeScale = 0.74f,
+        tileStyle = TileStyle.BEVEL, radius = 10f, ledShape = LedShape.BAR,
+    )
+    val all = listOf(Motorsport, Rally, Gt)
+
+    fun of(id: SkinId): Skin = when (id) {
+        SkinId.MOTORSPORT -> Motorsport
+        SkinId.RALLY -> Rally
+        SkinId.GT -> Gt
+    }
+}
+
+// ---------------------------------------------------------------------------------- scale
+
+/**
+ * Everything is laid out on a 1280 x 720 design canvas and scaled to the real screen, so the
+ * dash looks identical on 1024x600, 1280x720 (any density) and wide 1920x720 head units.
+ * Text ignores the system font-size setting on purpose: the layout is sized for glanceability.
+ */
+@Immutable
+class Dims(val scale: Float, private val fontScale: Float) {
+    fun dp(v: Float): Dp = (v * scale).dp
+    fun sp(v: Float): TextUnit = (v * scale / fontScale).sp
+}
+
+val LocalPalette = staticCompositionLocalOf { MotorsportDay }
+val LocalDims = staticCompositionLocalOf { Dims(1f, 1f) }
+val LocalSkin = staticCompositionLocalOf { Skins.Motorsport }
+
+/** Design units -> Dp. Usage: `12.u`. */
+val Number.u: Dp
+    @Composable @ReadOnlyComposable get() = LocalDims.current.dp(this.toFloat())
+
+/** Design units -> font size. Usage: `24.us`. */
+val Number.us: TextUnit
+    @Composable @ReadOnlyComposable get() = LocalDims.current.sp(this.toFloat())
+
+/**
+ * The app's look. [trackMode] blends the whole palette to red over about half a second (and back
+ * when it ends), with a red sweep across the screen on the way in.
+ */
+@Composable
+fun ApexTheme(night: Boolean, skin: Skin = Skins.Motorsport, trackMode: Boolean = false, content: @Composable () -> Unit) {
+    val base = skin.palette(night)
+    val red = remember(skin, night) { redline(base, night) }
+    val t by animateFloatAsState(
+        targetValue = if (trackMode) 1f else 0f,
+        animationSpec = tween(if (trackMode) 480 else 700, easing = FastOutSlowInEasing),
+        label = "trackMode",
+    )
+    val palette = when {
+        t <= 0f -> base
+        t >= 1f -> red
+        else -> lerp(base, red, t)
+    }
+    Box(Modifier.fillMaxSize().background(palette.bg)) {
+        // Stay clear of the head unit's bars when full screen is off (insets are zero when hidden).
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
+            val scale = minOf(maxWidth.value / 1280f, maxHeight.value / 720f).coerceIn(0.4f, 3f)
+            val dims = Dims(scale, LocalDensity.current.fontScale)
+            CompositionLocalProvider(LocalPalette provides palette, LocalDims provides dims, LocalSkin provides skin) {
+                content()
+                TrackModeSweep(trackMode, night)
+            }
+        }
+    }
+}
+
+/** A red band that sweeps across the dash as track mode switches on. Draw-only: costs nothing when idle. */
+@Composable
+private fun TrackModeSweep(active: Boolean, night: Boolean) {
+    val sweep = remember { Animatable(1f) }
+    val previous = remember { booleanArrayOf(active) }
+    LaunchedEffect(active) {
+        val was = previous[0]
+        previous[0] = active
+        if (active && !was) {
+            sweep.snapTo(0f)
+            sweep.animateTo(1f, tween(720, easing = FastOutSlowInEasing))
+        }
+    }
+    SweepOverlay({ sweep.value }, night)
+}
+
+/** One frame of the track-mode sweep at [progress] (0 = starting, 1 = finished and invisible). */
+@Composable
+internal fun SweepOverlay(progress: () -> Float, night: Boolean) {
+    val red = if (night) Color(0xFFD0231A) else Color(0xFFFF2A1F)
+    Canvas(Modifier.fillMaxSize()) {
+        val p = progress()
+        if (p >= 1f) return@Canvas
+        val w = size.width
+        val band = w * 0.42f
+        val lead = -band * 0.2f + (w + band) * p
+        // Whole-screen flash that fades as the band crosses.
+        drawRect(red.copy(alpha = 0.16f * (1f - p)))
+        drawRect(
+            Brush.horizontalGradient(
+                0f to Color.Transparent,
+                0.75f to red.copy(alpha = 0.30f),
+                1f to red.copy(alpha = 0.55f),
+                startX = lead - band,
+                endX = lead,
+            ),
+            topLeft = Offset(lead - band, 0f),
+            size = Size(band, size.height),
+        )
+        val edge = 3.dp.toPx()
+        drawRect(red.copy(alpha = 0.9f), topLeft = Offset(lead - edge, 0f), size = Size(edge, size.height))
+    }
+}
