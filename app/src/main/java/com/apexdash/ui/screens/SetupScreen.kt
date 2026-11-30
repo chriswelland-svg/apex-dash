@@ -35,6 +35,7 @@ import com.apexdash.data.AppSettings
 import com.apexdash.data.LedMode
 import com.apexdash.data.NightMode
 import com.apexdash.data.SkinId
+import com.apexdash.data.VoiceMode
 import com.apexdash.ui.components.ButtonStyle
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.DashButton
@@ -61,6 +62,8 @@ class SetupActions(
     val resetDragBests: () -> Unit,
     val recalibrateImu: () -> Unit,
     val exit: () -> Unit,
+    val testVoice: () -> Unit = {},
+    val openMusicAccess: () -> Unit = {},
 )
 
 @Composable
@@ -74,6 +77,7 @@ fun SetupScreen(
     version: String,
     actions: SetupActions,
     night: Boolean = false,
+    musicAccess: Boolean = false,
 ) {
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf<String?>(null) }
@@ -83,20 +87,28 @@ fun SetupScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("TRACK SCREEN COLORS", "Opening Track turns the dash red, like a race mode.", listOf("RED", "SKIN COLORS"),
                     if (settings.trackRed) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(trackRed = i == 0) } }
+                Setting("STARTUP SWEEP", "LEDs, needles and digits sweep up and back as Apex opens, like a cluster at ignition.", listOf("ON", "OFF"),
+                    if (settings.startupSweep) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(startupSweep = i == 0) } }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
+                VoiceSetting(settings, actions, Modifier.weight(1f))
+                MusicSetting(settings, musicAccess, actions, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("G READOUTS", "Hold each peak for 1.5 s so it's easy to read, or show live values.", listOf("HOLD PEAK", "LIVE"),
                     if (settings.gHold) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(gHold = i == 0) } }
+                Setting("LED BAR", "What the strip across the top shows on the Drive screen.", listOf("G-LOAD", "SPEED", "OFF"),
+                    settings.ledMode.ordinal, Modifier.weight(1f)) { i -> actions.update { it.copy(ledMode = LedMode.entries[i]) } }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("UNITS", "Speed, distance and altitude.", listOf("MPH · FT", "KM/H · M"),
                     if (settings.units == UnitSystem.IMPERIAL) 0 else 1, Modifier.weight(1f)) { i ->
                     actions.update { it.copy(units = if (i == 0) UnitSystem.IMPERIAL else UnitSystem.METRIC) }
                 }
-                Setting("LED BAR", "What the strip across the top shows on the Drive screen.", listOf("G-LOAD", "SPEED", "OFF"),
-                    settings.ledMode.ordinal, Modifier.weight(1f)) { i -> actions.update { it.copy(ledMode = LedMode.entries[i]) } }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("NIGHT MODE", "Auto dims the dash at sunset, worked out from your GPS position.", listOf("AUTO", "ON", "OFF"),
                     settings.nightMode.ordinal, Modifier.weight(1f)) { i -> actions.update { it.copy(nightMode = NightMode.entries[i]) } }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("DEMO DRIVE", "A simulated track session so you can try everything while parked.", listOf("OFF", "1 HZ", "10 HZ"),
                     when {
                         !settings.demo -> 0
@@ -105,12 +117,14 @@ fun SetupScreen(
                     }, Modifier.weight(1f)) { i ->
                     actions.update { it.copy(demo = i > 0, demoRateHz = if (i == 2) 10.0 else 1.0) }
                 }
+                Setting("LAP DELTA AGAINST", "Which lap the live +/- compares you to.", listOf("ALL-TIME BEST", "SESSION BEST"),
+                    if (settings.deltaVsAllTime) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(deltaVsAllTime = i == 0) } }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("DRAG TIMER START", "Drag strips start the clock after the first foot of movement (rollout).", listOf("INSTANT", "1-FT ROLLOUT"),
                     if (settings.rollout) 1 else 0, Modifier.weight(1f)) { i -> actions.update { it.copy(rollout = i == 1) } }
-                Setting("LAP DELTA AGAINST", "Which lap the live +/- compares you to.", listOf("ALL-TIME BEST", "SESSION BEST"),
-                    if (settings.deltaVsAllTime) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(deltaVsAllTime = i == 0) } }
+                Setting("FULL SCREEN", "Hides the head unit's own bars. Swipe in from an edge to bring them back.", listOf("ON", "OFF"),
+                    if (settings.immersive) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(immersive = i == 0) } }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 val imuText = when {
@@ -131,8 +145,6 @@ fun SetupScreen(
                         DashButton("RESET", actions.recalibrateImu, height = 58f)
                     }
                 }
-                Setting("FULL SCREEN", "Hides the head unit's own bars. Swipe in from an edge to bring them back.", listOf("ON", "OFF"),
-                    if (settings.immersive) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(immersive = i == 0) } }
             }
             Tile(Modifier.fillMaxWidth(), label = "SAVED TRACKS", labelRight = "${tracks.count { !it.demo }}") {
                 VSpace(10f)
@@ -216,16 +228,52 @@ private fun SkinCard(skin: Skin, selected: Boolean, night: Boolean, onClick: () 
         ) {
             Tile(Modifier.fillMaxSize(), label = skin.title, labelRight = if (selected) "IN USE" else null, labelRightColor = sp.accent) {
                 VSpace(10f)
-                LedBar(0.75f, Modifier.fillMaxWidth().height(12.u), segments = 18)
+                LedBar(0.75f, Modifier.fillMaxWidth().height(12.u), segments = 16)
+                VSpace(8f)
+                DText(skin.tagline, 16f, color = sp.textDim, weight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Numeric("0.84", 50f, color = sp.text)
+                    Numeric("0.84", 46f, color = sp.text)
                     HSpace(5f)
-                    DText("G", 20f, Modifier.padding(bottom = 6.u), sp.label, FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    DText(skin.tagline, 17f, Modifier.padding(bottom = 4.u), sp.textDim, FontWeight.Medium)
+                    DText("G", 19f, Modifier.padding(bottom = 6.u), sp.label, FontWeight.SemiBold)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VoiceSetting(settings: AppSettings, actions: SetupActions, modifier: Modifier) {
+    val p = LocalPalette.current
+    Tile(modifier.height(SETTING_H.u), label = "VOICE CALLOUTS") {
+        VSpace(8f)
+        DText("Reads out lap times (and drag and rolling times on ALL) over the music, like a sat-nav.", 21f,
+            color = p.textDim, weight = FontWeight.Medium, maxLines = 2)
+        Spacer(Modifier.weight(1f))
+        VSpace(12f)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
+            Segmented(listOf("OFF", "LAPS", "ALL"), settings.voice.ordinal, { i -> actions.update { it.copy(voice = VoiceMode.entries[i]) } }, Modifier.weight(1f))
+            DashButton("TEST", actions.testVoice, height = 58f)
+        }
+    }
+}
+
+@Composable
+private fun MusicSetting(settings: AppSettings, access: Boolean, actions: SetupActions, modifier: Modifier) {
+    val p = LocalPalette.current
+    Tile(modifier.height(SETTING_H.u), label = "MUSIC ON DRIVE SCREEN", labelRight = if (access) "SONG SHOWN" else "SONG HIDDEN",
+        labelRightColor = if (access) p.green else p.label) {
+        VSpace(8f)
+        DText(
+            if (access) "Play and skip where altitude was. Android calls this notification access; Apex only reads what's playing."
+            else "Play and skip work already. Allow notification access to see the song (Apex only reads what's playing).",
+            21f, color = p.textDim, weight = FontWeight.Medium, maxLines = 2,
+        )
+        Spacer(Modifier.weight(1f))
+        VSpace(12f)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
+            Segmented(listOf("SHOW", "HIDE"), if (settings.musicTile) 0 else 1, { i -> actions.update { it.copy(musicTile = i == 0) } }, Modifier.weight(1f))
+            if (!access) DashButton("ALLOW", actions.openMusicAccess, style = ButtonStyle.PRIMARY, height = 58f)
         }
     }
 }

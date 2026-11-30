@@ -26,10 +26,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -39,8 +45,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import com.apexdash.ui.theme.LocalDims
+import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.TileStyle
@@ -115,6 +123,10 @@ fun Numeric(
         val w = "0123456789".maxOf { measurer.measure(it.toString(), style).size.width }
         with(density) { w.toDp() }
     }
+    if (LocalSkin.current.segments) {
+        SegmentNumeric(text, size, cell, style, color, modifier)
+        return
+    }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         for (ch in text) {
             if (ch.isDigit()) {
@@ -123,6 +135,108 @@ fun Numeric(
                 BasicText(ch.toString(), style = style)
             }
         }
+    }
+}
+
+/**
+ * Seven-segment numbers for the Retro skin, in the same cells (and so the same layout) as the
+ * font's digits. Unlit segments show faintly, lit ones glow, and during the start-up sweep every
+ * segment lights, like a digital dash's lamp test. Characters a segment display can't show fall
+ * back to the label font.
+ */
+@Composable
+private fun SegmentNumeric(text: String, size: Float, cell: Dp, style: TextStyle, color: Color, modifier: Modifier) {
+    val p = LocalPalette.current
+    val lineH = (size * LocalSkin.current.sizeScale).u
+    val lamp = LocalIgnition.current.level > 0.85f
+    // Dark digits (on a coloured sector box) need a lighter hint of the unlit segments.
+    val ghost = if (color.luminance() < 0.12f) color.copy(alpha = 0.10f) else p.faint
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        for (ch in text) {
+            val mask = SEGMENTS[ch]
+            when {
+                mask != null -> Canvas(Modifier.width(cell).height(lineH)) { drawSegments(if (lamp) 0x7F else mask, color, ghost) }
+                ch == '.' || ch == ':' -> Canvas(Modifier.width(cell * 0.36f).height(lineH)) { drawPunct(ch == ':', color) }
+                else -> BasicText(ch.toString(), style = style)
+            }
+        }
+    }
+}
+
+/** Segment bits: a=1 (top), b=2 (top right), c=4 (bottom right), d=8 (bottom), e=16, f=32, g=64 (middle). */
+private val SEGMENTS: Map<Char, Int> = mapOf(
+    '0' to 63, '1' to 6, '2' to 91, '3' to 79, '4' to 102, '5' to 109, '6' to 125, '7' to 7, '8' to 127, '9' to 111,
+    '-' to 64, '−' to 64, '—' to 64, ' ' to 0,
+)
+
+private const val SEG_SLANT = 0.09f
+
+/** Digit geometry inside a cell: figure height like a font's, slanted a touch like an 80s dash. */
+private class SegBox(w: Float, h: Float) {
+    val dh = h * 0.74f
+    val top = (h - dh) / 2f
+    val dw = w * 0.78f
+    val left = (w - dw) / 2f
+    val t = dh * 0.12f
+    val mid = top + dh / 2f
+    fun sx(x: Float, y: Float) = x + (mid - y) * SEG_SLANT
+}
+
+private fun DrawScope.drawSegments(mask: Int, on: Color, off: Color) {
+    val b = SegBox(size.width, size.height)
+    val t = b.t
+    val gap = t * 0.2f
+    val x0 = b.left
+    val x1 = b.left + b.dw
+    val y0 = b.top
+    val y1 = b.top + b.dh
+    fun hSeg(y: Float) = Path().apply {
+        val xa = x0 + t / 2 + gap
+        val xb = x1 - t / 2 - gap
+        moveTo(b.sx(xa, y), y)
+        lineTo(b.sx(xa + t / 2, y - t / 2), y - t / 2)
+        lineTo(b.sx(xb - t / 2, y - t / 2), y - t / 2)
+        lineTo(b.sx(xb, y), y)
+        lineTo(b.sx(xb - t / 2, y + t / 2), y + t / 2)
+        lineTo(b.sx(xa + t / 2, y + t / 2), y + t / 2)
+        close()
+    }
+    fun vSeg(x: Float, ya: Float, yb: Float) = Path().apply {
+        moveTo(b.sx(x, ya), ya)
+        lineTo(b.sx(x + t / 2, ya + t / 2), ya + t / 2)
+        lineTo(b.sx(x + t / 2, yb - t / 2), yb - t / 2)
+        lineTo(b.sx(x, yb), yb)
+        lineTo(b.sx(x - t / 2, yb - t / 2), yb - t / 2)
+        lineTo(b.sx(x - t / 2, ya + t / 2), ya + t / 2)
+        close()
+    }
+    val segs = arrayOf(
+        hSeg(y0 + t / 2),                                   // a
+        vSeg(x1 - t / 2, y0 + t / 2 + gap, b.mid - gap),    // b
+        vSeg(x1 - t / 2, b.mid + gap, y1 - t / 2 - gap),    // c
+        hSeg(y1 - t / 2),                                   // d
+        vSeg(x0 + t / 2, b.mid + gap, y1 - t / 2 - gap),    // e
+        vSeg(x0 + t / 2, y0 + t / 2 + gap, b.mid - gap),    // f
+        hSeg(b.mid),                                        // g
+    )
+    val glow = Stroke(t * 0.38f + 1.5f, join = StrokeJoin.Round)
+    for (i in segs.indices) if (mask and (1 shl i) == 0) drawPath(segs[i], off)
+    for (i in segs.indices) {
+        if (mask and (1 shl i) == 0) continue
+        drawPath(segs[i], on.copy(alpha = 0.2f), style = glow)
+        drawPath(segs[i], on)
+    }
+}
+
+private fun DrawScope.drawPunct(colon: Boolean, on: Color) {
+    val b = SegBox(size.width / 0.36f, size.height)
+    val r = b.t * 0.62f
+    val cx = size.width / 2f
+    val ys = if (colon) listOf(b.top + b.dh * 0.3f, b.top + b.dh * 0.72f) else listOf(b.top + b.dh - r)
+    for (y in ys) {
+        val c = Offset(cx + (b.mid - y) * SEG_SLANT, y)
+        drawCircle(on.copy(alpha = 0.22f), r * 1.6f, c)
+        drawRect(on, Offset(c.x - r, c.y - r), Size(2 * r, 2 * r))
     }
 }
 
@@ -143,7 +257,7 @@ fun controlShape(): Shape {
     return when (skin.tileStyle) {
         TileStyle.RALLY -> CutCornerShape(topStart = 0.u, topEnd = 10.u, bottomEnd = 0.u, bottomStart = 10.u)
         TileStyle.BEVEL -> RoundedCornerShape(7.u)
-        TileStyle.FLAT -> RoundedCornerShape(skin.radius.u)
+        TileStyle.FLAT, TileStyle.VFD -> RoundedCornerShape(skin.radius.u)
     }
 }
 
@@ -186,7 +300,16 @@ fun Tile(
                     SlantMark(p.accent)
                     HSpace(8f)
                 }
-                if (label != null) Label(label, Modifier.weight(1f), color = labelColor ?: p.label) else Spacer(Modifier.weight(1f))
+                when {
+                    label == null -> Spacer(Modifier.weight(1f))
+                    // Printed in reverse on the glass, like the legends on an 80s digital dash.
+                    skin.tileStyle == TileStyle.VFD -> Box(Modifier.weight(1f)) {
+                        Box(Modifier.clip(RoundedCornerShape(2.u)).background(labelColor ?: p.label).padding(horizontal = 7.u, vertical = 3.u)) {
+                            Label(label, color = p.bg, size = 15f)
+                        }
+                    }
+                    else -> Label(label, Modifier.weight(1f), color = labelColor ?: p.label)
+                }
                 if (labelRight != null) {
                     HSpace(8f)
                     if (onLabelRight != null) {
@@ -288,7 +411,14 @@ fun DashButton(
 
 /** Row of mutually exclusive options (settings). */
 @Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun Segmented(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Float = 58f,
+    size: Float = 20f,
+) {
     val p = LocalPalette.current
     val shape = controlShape()
     Row(
@@ -300,12 +430,12 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             Box(
                 Modifier
                     .weight(1f)
-                    .height(58.u)
+                    .height(height.u)
                     .background(if (on) p.accent else p.tileHi)
                     .clickable { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                DText(label, 20f, color = if (on) p.onAccent else p.textDim, weight = FontWeight.Bold, tracking = 0.08f)
+                DText(label, size, color = if (on) p.onAccent else p.textDim, weight = FontWeight.Bold, tracking = 0.08f)
             }
         }
     }

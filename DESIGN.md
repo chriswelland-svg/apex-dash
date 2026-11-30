@@ -40,15 +40,26 @@ changes the whole dash at once.
 | MOTORSPORT | Near-black panels, Barlow Condensed, green/amber/red LED strip, amber highlight (v1.0 look) |
 | RALLY | Deep navy and rally-blue panels with cut corners, gold highlights, slanted (italic) numerals, slanted LED blocks |
 | GT | Inspired by GT-car multi-function displays: gunmetal glass panels with silver bezels and instrument headers, Chakra Petch type, orange pointers, cyan-to-red glowing LED bars, a ticked bezel on the G dial |
+| RETRO | An 80s Japanese digital dash: black glass, teal vacuum-fluorescent seven-segment numbers drawn in code (unlit segments faintly visible, lit ones glowing, slightly slanted), legends printed in reverse, slim slanted LED bars, amber highlights |
 
 **Track mode**: opening TRACK blends the palette to red over about half a second while a red band
 sweeps across the screen, like a road car switched into race mode; leaving fades back. Timing
-colours keep their meaning (green gaining, red losing, purple best). Can be switched off.
+colours keep their meaning (green gaining, red losing, purple best). Can be switched off. On
+RETRO the teal numbers turn warm white, so it reads as a red VFD.
+
+**Start-up sweep**: as Apex opens (parked), everything runs to full scale and back over 1.8 s, like
+an instrument cluster at ignition. The LED strip and meters fill, the speed counts up to 160 mph,
+the G readouts to 1.50, the steering needle swings over and the G dot circles the dial. On
+RETRO every segment lights at the top of the sweep (the lamp test). Skipped if the car is already
+moving; can be switched off.
 
 - **Drive**: huge speed; G circle with your grip shape, a 2-second tail and peak markers, and big
   G readouts with the direction spelled out (LEFT/RIGHT, BRAKING/ACCEL); heading with a sliding
-  compass tape; altitude; trip distance, drive time, average, max and peak G. LED strip = G-load
-  (or speed).
+  compass tape; trip distance, drive time, average, max and peak G. LED strip = G-load (or
+  speed). The bottom-right panel is **Now playing** (artwork, song, previous / play-pause / next)
+  with altitude moved into the heading panel's header, or altitude if music is hidden. The buttons
+  send media keys, like a steering-wheel remote, so they work with any player. Showing the song
+  needs Android's notification access, which is only used to read the active media session.
 - **G-Force**: the G screen. A large friction circle (felt-force convention: braking pushes the
   dot up) showing your **grip shape** (the convex outline around the most G reached in every
   direction this drive), a cloud of every point driven, quarter-G rings and axis maxima.
@@ -76,6 +87,28 @@ colours keep their meaning (green gaining, red losing, purple best). Can be swit
   (lateral and longitudinal G, plus boost and RPM with a log attached) that scrubs on touch, a
   lap table with time, **peak and average cornering G** and deltas, **place or move start/finish
   after the fact**, export to GPX/CSV (Download/Apex), delete.
+- **Corners** (Log): the best lap's corners are found from lateral G (on above 0.25 g, off below
+  0.12 g, the same rules as the G screen's "last corner"; same-direction corners under 25 m apart
+  merge into one), then numbered from the line. Every other lap is matched onto the best lap's line
+  by position, so a corner is the same stretch of road on every lap. Each corner owns half the
+  straight before and after it, so a lap's corner times add up exactly to its lap time. For each
+  lap and corner the table shows peak G, minimum speed (the apex), speed in and out, and the time
+  against the fastest lap there (**IDEAL LAP** = all the fastest corners added up). G labels sit
+  at each apex on the map. Drives without laps list their 30 hardest corners.
+- **Compare** (Log): a lap against the session's best, resampled every 4 m along the best lap:
+  speed (best in purple), the running gap and lateral G, with corner numbers along the top. The
+  map shows both cars at the same distance. **Where the time went** has one bar per corner. Tested
+  against the simulator's exact times: the gap is within 40 ms anywhere on the lap at 10 Hz.
+- **Records** (Log): each finished drive is summarised once into `records.json`: grip shape, its
+  G and speed bests with where they happened, timed runs, and a thinned route (at most 240 points)
+  for mini maps. Records are the best across real drives (demo drives only while there are none).
+  G is cleaned exactly as on the G screen, so a record always matches a maximum you could have
+  seen live. The grip-shape card draws the all-time shape with your first and latest drives over
+  it, and a sparkline of peak G per drive.
+- **Voice**: Android text-to-speech on the navigation-guidance stream, asking music to duck while
+  it talks. Lap times, new bests and deltas (LAPS), plus drag, braking and rolling times (ALL).
+  The phrases are written for speech: "Lap 3. 1 23.4. Plus 0.42." The same quiet rules as the
+  pop-ups apply, so rolling times during a launch or on track aren't read out.
 - **Accessport logs**: pick the datalog CSV with the system file picker. It's parsed by column
   name (any monitor layout), then lined up with the drive by matching its Vehicle Speed to GPS
   speed: every offset is scored (1 s steps, then 0.05 s) with a fitted speed scale, so a speed
@@ -133,7 +166,8 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
 
 ```
 app/src/main/java/com/apexdash/
-  core/        pure Kotlin, unit-tested: geo, model, physics, gforce, laps, perf, trip, sun, storage, sim, engine, aplog
+  core/        pure Kotlin, unit-tested: geo, model, physics, gforce, laps, perf, trip, sun, storage, sim, engine, aplog,
+               analysis (corners, lap compare, records), voice (callout wording)
   data/        settings, sessions, tracks, drag results, export
   sensors/     GPS, accelerometer, demo source
   service/     EngineHost (orchestration) + foreground TelemetryService
@@ -145,4 +179,4 @@ app/src/test/  engine tests against simulator ground truth + Paparazzi screensho
 
 1. Native Bluetooth GPS: NMEA over SPP (Garmin GLO 2, XGPS160, Qstarz) and RaceBox Mini BLE (25 Hz + IMU).
 2. Optional live engine data from an OBD-II BLE dongle (boost, RPM, coolant, throttle, gear) shown as extra tiles. Needs a splitter while the Accessport is plugged in. (Accessport logs can already be added after a drive.)
-3. Track rename, lap comparison overlay (two laps' speed traces), auto-launch when the head unit wakes.
+3. Track rename, compare against the all-time best lap from an earlier session, auto-launch when the head unit wakes, a floating G meter over Maps.

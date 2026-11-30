@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -23,7 +24,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.apexdash.core.Fmt
 import com.apexdash.core.engine.MapModel
 import com.apexdash.core.engine.PathView
@@ -120,9 +123,14 @@ class MapFit(
 
 private class FitHolder { var fit: MapFit? = null }
 
+/** A labelled point on the map, e.g. a corner's number and its G at the apex. */
+class MapMarker(val pos: Vec2, val title: String, val value: String?, val color: Color, val selected: Boolean = false)
+
 /**
  * Live or replay track map: faint history, the reference (best) lap, the current line coloured by
  * braking / throttle / cornering, timing lines and the car. Tap to place a start/finish line.
+ * For lap compare, [secondary] draws a second lap as a plain purple line and [ghost] its car;
+ * [markers] label corners.
  */
 @Composable
 fun TrackMap(
@@ -132,12 +140,20 @@ fun TrackMap(
     highlight: IntRange? = null,
     cursor: Vec2? = null,
     onTap: ((Vec2, Double) -> Unit)? = null,
+    secondary: IntRange? = null,
+    ghost: Vec2? = null,
+    markers: List<MapMarker> = emptyList(),
 ) {
     val p = LocalPalette.current
     val holder = remember { FitHolder() }
     val lineW = 6.u
     val thinW = 2.u
     val carR = 10.u
+    val measurer = rememberTextMeasurer()
+    val titleStyle = dashStyle(16f, p.text, FontWeight.Bold, tracking = 0.04f)
+    val valueStyle = dashStyle(15f, p.text, FontWeight.SemiBold)
+    val badgePad = 6.u
+    val badgeOut = 26.u
     val tapModifier = if (onTap != null) {
         Modifier.pointerInput(onTap) {
             detectTapGestures { pos -> holder.fit?.let { f -> onTap(f.toWorld(pos), (f.metersPerPx * 48).toDouble()) } }
@@ -157,6 +173,7 @@ fun TrackMap(
         model.reference?.let { drawMono(it, fit, tw * 1.4f, p.textDim.copy(alpha = 0.28f)) }
         if (highlight != null) {
             drawMono(model.path, fit, tw, p.faint)
+            if (secondary != null) drawMono(model.path, fit, lw * 1.6f, p.purple.copy(alpha = 0.45f), secondary)
             drawZones(model.path, fit, lw, p, highlight)
         } else {
             drawZones(model.path, fit, lw, p, null)
@@ -173,6 +190,59 @@ fun TrackMap(
             val s1 = mid + dir * half
             drawLine(Color.Black.copy(alpha = 0.6f), s0, s1, (if (i == 0) 3.4f else 2.6f) * tw, StrokeCap.Round)
             drawLine(if (i == 0) p.text else p.purple, s0, s1, (if (i == 0) 2.2f else 1.6f) * tw, StrokeCap.Round)
+        }
+
+        // Corner labels, pushed out from the middle of the map so they sit beside the line.
+        if (markers.isNotEmpty()) {
+            val mid = Offset(size.width / 2f, size.height / 2f)
+            val pad = badgePad.toPx()
+            val dots = markers.map { fit.toScreen(it.pos.x.toFloat(), it.pos.y.toFloat()) }
+            // Every corner's dot is an obstacle, so no label sits on top of another corner.
+            val placed = ArrayList<Rect>(dots.map { Rect(it, tw * 4f) })
+            val badges = markers.mapIndexed { i, m ->
+                val s = dots[i]
+                val out = (s - mid).let { d -> if (d.getDistance() < 1f) Offset(0f, -1f) else d / d.getDistance() }
+                val title = measurer.measure(m.title, titleStyle.copy(color = m.color))
+                val value = m.value?.let { measurer.measure(it, valueStyle) }
+                val w = title.size.width + (value?.let { it.size.width + pad } ?: 0f) + 2 * pad
+                val h = maxOf(title.size.height, value?.size?.height ?: 0) + pad
+                // Outside the line first; further out, or inside, if that would cover another label.
+                fun at(side: Float, reach: Float): Rect {
+                    val centre = s + out * side * (badgeOut.toPx() * reach + w / 2.6f)
+                    val l = (centre.x - w / 2f).coerceIn(0f, size.width - w)
+                    val t = (centre.y - h / 2f).coerceIn(0f, size.height - h)
+                    return Rect(l, t, l + w, t + h)
+                }
+                val tries = listOf(1f to 1f, 1f to 2.2f, -1f to 1f, 1f to 3.4f, -1f to 2.2f, 1f to 4.6f)
+                val box = tries.map { (side, reach) -> at(side, reach) }.firstOrNull { r -> placed.none { it.overlaps(r) } } ?: at(1f, 1f)
+                placed += box
+                Triple(box, title, value)
+            }
+            // Lines and dots first, labels on top.
+            markers.forEachIndexed { i, m ->
+                drawLine(m.color.copy(alpha = 0.7f), dots[i], badges[i].first.center, tw)
+                drawCircle(Color.Black.copy(alpha = 0.6f), tw * 3.4f, dots[i])
+                drawCircle(m.color, tw * 2.4f, dots[i])
+            }
+            val corner = androidx.compose.ui.geometry.CornerRadius(pad * 0.7f)
+            markers.forEachIndexed { i, m ->
+                val (box, title, value) = badges[i]
+                drawRoundRect(p.tile.copy(alpha = 0.92f), box.topLeft, box.size, corner)
+                drawRoundRect(
+                    m.color.copy(alpha = if (m.selected) 1f else 0.6f), box.topLeft, box.size, corner,
+                    style = Stroke(if (m.selected) tw * 1.2f else tw * 0.6f),
+                )
+                drawText(title, topLeft = Offset(box.left + pad, box.top + (box.height - title.size.height) / 2f))
+                if (value != null) drawText(value, topLeft = Offset(box.left + pad + title.size.width + pad, box.top + (box.height - value.size.height) / 2f))
+            }
+        }
+
+        ghost?.let { gp ->
+            val c = fit.toScreen(gp.x.toFloat(), gp.y.toFloat())
+            val r = carR.toPx() * 0.85f
+            drawCircle(Color.Black.copy(alpha = 0.55f), r * 1.35f, c)
+            drawCircle(p.purple, r, c)
+            drawCircle(p.text, r * 0.4f, c)
         }
 
         val carPos = cursor ?: model.car
@@ -198,16 +268,18 @@ fun TrackMap(
     }
 }
 
-private fun DrawScope.drawMono(v: PathView, fit: MapFit, width: Float, color: Color) {
-    if (v.count < 2) return
-    val step = max(1, v.count / 2500)
+private fun DrawScope.drawMono(v: PathView, fit: MapFit, width: Float, color: Color, range: IntRange? = null) {
+    val first = (range?.first ?: 0).coerceAtLeast(0)
+    val end = (range?.last ?: (v.count - 1)).coerceAtMost(v.count - 1) + 1
+    if (end - first < 2) return
+    val step = max(1, (end - first) / 2500)
     val path = Path()
     var started = false
-    var i = 0
-    while (i < v.count) {
+    var i = first
+    while (i < end) {
         val o = fit.toScreen(v.xs[i], v.ys[i])
         if (!started) { path.moveTo(o.x, o.y); started = true } else path.lineTo(o.x, o.y)
-        i = if (i + step >= v.count && i != v.count - 1) v.count - 1 else i + step
+        i = if (i + step >= end && i != end - 1) end - 1 else i + step
     }
     drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }

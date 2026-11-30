@@ -27,10 +27,12 @@ import com.apexdash.core.gforce.GCloud
 import com.apexdash.core.gforce.GInfo
 import com.apexdash.core.gforce.GStats
 import com.apexdash.core.model.GVec
+import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.TileStyle
 import com.apexdash.ui.theme.u
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -53,6 +55,7 @@ fun GCircle(
 ) {
     val p = LocalPalette.current
     val bevel = LocalSkin.current.tileStyle == TileStyle.BEVEL
+    val ign = LocalIgnition.current
     val measurer = rememberTextMeasurer()
     val ringStyle = dashStyle(if (detailed) 15f else 13f, p.label, FontWeight.SemiBold)
     val axisStyle = dashStyle(16f, p.textDim, FontWeight.Bold, tracking = 0.16f)
@@ -163,8 +166,13 @@ fun GCircle(
             }
         }
 
-        // The dot.
-        val dot = Offset(c.x + ax.coerceIn(-maxG, maxG) * k, c.y + ay.coerceIn(-maxG, maxG) * k)
+        // The dot (during the start-up sweep it runs once round the dial).
+        var dot = Offset(c.x + ax.coerceIn(-maxG, maxG) * k, c.y + ay.coerceIn(-maxG, maxG) * k)
+        if (ign.active) {
+            val a = (ign.phase * 2 * PI).toFloat()
+            val orbit = c + Offset(sin(a), -cos(a)) * (ign.level * maxG * 0.92f * k)
+            dot = dot + (orbit - dot) * ign.level
+        }
         val dr = dotDp.toPx()
         if (bevel) drawCircle(p.accent.copy(alpha = 0.22f), dr * 2f, dot)
         drawCircle(Color.Black.copy(alpha = 0.5f), dr + sw * 2, dot)
@@ -227,7 +235,7 @@ private fun convexHull(points: List<Offset>): List<Offset> {
 }
 
 /** A smooth closed curve through every point of [pts] (Catmull-Rom, slightly relaxed). */
-private fun smoothClosed(pts: List<Offset>, tension: Float = 0.85f): Path {
+internal fun smoothClosed(pts: List<Offset>, tension: Float = 0.85f): Path {
     val n = pts.size
     val path = Path()
     path.moveTo(pts[0].x, pts[0].y)

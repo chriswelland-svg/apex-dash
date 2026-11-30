@@ -18,6 +18,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.apexdash.ui.theme.LedShape
+import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.TileStyle
@@ -43,7 +44,8 @@ fun VerticalMeter(
 ) {
     val p = LocalPalette.current
     val shape = LocalSkin.current.ledShape
-    val lit by animateFloatAsState(level.coerceIn(0f, 1f), tween(180), label = "meter")
+    val animated by animateFloatAsState(level.coerceIn(0f, 1f), tween(180), label = "meter")
+    val lit = kotlin.math.max(animated, LocalIgnition.current.level)
     val measurer = rememberTextMeasurer()
     val tickStyle = dashStyle(14f, p.label, FontWeight.SemiBold)
     val scaleW = 34.u
@@ -75,6 +77,10 @@ fun VerticalMeter(
                     if (on) drawRect(color.copy(alpha = 0.25f), Offset(left - gap * 0.5f, y - gap * 0.5f), Size(w + gap, segH + gap))
                     drawRect(col, Offset(left, y), Size(w, segH))
                 }
+                LedShape.VFD -> {
+                    if (on) drawRect(color.copy(alpha = 0.22f), Offset(left - gap * 0.35f, y - gap * 0.35f), Size(w + gap * 0.7f, segH + gap * 0.7f))
+                    drawRect(col, Offset(left, y), Size(w, segH))
+                }
             }
         }
         for ((frac, text) in ticks) {
@@ -102,7 +108,9 @@ fun TurnGauge(rateDegS: Float?, modifier: Modifier = Modifier, maxRate: Float = 
     val measurer = rememberTextMeasurer()
     val numStyle = dashStyle(16f, p.label, FontWeight.SemiBold)
     val endStyle = dashStyle(22f, p.textDim, FontWeight.Bold)
-    val shown by animateFloatAsState((rateDegS ?: 0f).coerceIn(-maxRate, maxRate), tween(450, easing = LinearOutSlowInEasing), label = "turn")
+    val animated by animateFloatAsState((rateDegS ?: 0f).coerceIn(-maxRate, maxRate), tween(450, easing = LinearOutSlowInEasing), label = "turn")
+    val ign = LocalIgnition.current.level
+    val shown = animated + (maxRate - animated) * ign
     val arcDp = 14.u
     val needleDp = 4.u
     val half = HALF_SWEEP
@@ -148,7 +156,7 @@ fun TurnGauge(rateDegS: Float?, modifier: Modifier = Modifier, maxRate: Float = 
         // Needle.
         val a = Math.toRadians((270f + shown / maxRate * half).toDouble())
         val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
-        val needleColor = if (rateDegS == null) p.faint else p.accent
+        val needleColor = if (rateDegS == null && ign <= 0f) p.faint else p.accent
         drawLine(Color.Black.copy(alpha = 0.45f), c, c + dir * (r - arcW * 0.2f), needleDp.toPx() * 1.8f, StrokeCap.Round)
         drawLine(needleColor, c, c + dir * (r - arcW * 0.2f), needleDp.toPx(), StrokeCap.Round)
         drawCircle(p.tileHi, arcW * 0.9f, c)
@@ -163,7 +171,8 @@ private const val HALF_SWEEP = 120f
 @Composable
 fun CentreBar(value: Float, color: Color, modifier: Modifier = Modifier, maxG: Float = 1.0f) {
     val p = LocalPalette.current
-    val shown by animateFloatAsState(value.coerceIn(-maxG, maxG), tween(300), label = "bar")
+    val animated by animateFloatAsState(value.coerceIn(-maxG, maxG), tween(300), label = "bar")
+    val shown = animated + (maxG - animated) * LocalIgnition.current.level
     Canvas(modifier) {
         val h = size.height
         val mid = size.width / 2f

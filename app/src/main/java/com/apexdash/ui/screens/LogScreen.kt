@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import com.apexdash.core.Fmt
 import com.apexdash.core.UnitSystem
+import com.apexdash.core.analysis.Records
 import com.apexdash.core.aplog.ApOverlay
 import com.apexdash.core.aplog.ApRole
 import com.apexdash.core.engine.LapG
@@ -62,6 +64,7 @@ import com.apexdash.ui.components.GCircle
 import com.apexdash.ui.components.HSpace
 import com.apexdash.ui.components.Label
 import com.apexdash.ui.components.Numeric
+import com.apexdash.ui.components.Segmented
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.TrackMap
 import com.apexdash.ui.components.VSpace
@@ -78,16 +81,31 @@ import kotlin.math.max
 import kotlin.math.min
 
 @Composable
-fun LogScreen(sessions: List<SessionMeta>, units: UnitSystem, onOpen: (String) -> Unit) {
+fun LogScreen(
+    sessions: List<SessionMeta>,
+    units: UnitSystem,
+    records: Records? = null,
+    showRecords: Boolean = false,
+    onOpen: (String) -> Unit,
+) {
     val p = LocalPalette.current
+    var recordsView by rememberSaveable { mutableStateOf(showRecords) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(40.u), verticalAlignment = Alignment.CenterVertically) {
-            Label("SAVED DRIVES", size = 18f)
+        Row(Modifier.fillMaxWidth().height(48.u), verticalAlignment = Alignment.CenterVertically) {
+            Segmented(listOf("DRIVES", "RECORDS"), if (recordsView) 1 else 0, { recordsView = it == 1 }, Modifier.width(340.u), height = 46f, size = 18f)
             Spacer(Modifier.weight(1f))
-            Label(if (sessions.isEmpty()) "" else "${sessions.size}", color = p.textDim, size = 18f)
+            val right = when {
+                recordsView -> records?.takeIf { it.drives.isNotEmpty() }?.let { "FROM YOUR SAVED DRIVES" } ?: ""
+                sessions.isEmpty() -> ""
+                sessions.size == 1 -> "1 SAVED DRIVE"
+                else -> "${sessions.size} SAVED DRIVES"
+            }
+            Label(right, color = p.textDim, size = 18f)
         }
-        VSpace(6f)
-        if (sessions.isEmpty()) {
+        VSpace(8f)
+        if (recordsView) {
+            RecordsView(records, units, Modifier.fillMaxSize())
+        } else if (sessions.isEmpty()) {
             Tile(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -246,18 +264,30 @@ fun SessionDetailContent(
     onRemoveApLog: () -> Unit = {},
     initialLap: Int? = null,
     initialIndex: Int? = null,
+    initialView: ReplayView = ReplayView.LAPS,
 ) {
     val p = LocalPalette.current
     val meta = model.meta
-    val bestIdx = meta.laps.withIndex().filter { it.value.valid }.minByOrNull { it.value.timeMs }?.index
+    val bestIdx = model.bestLap
+    var view by remember { mutableStateOf(initialView) }
     var selectedLap by remember(model) { mutableStateOf(initialLap ?: bestIdx) }
-    val range = selectedLap?.let { model.lapRanges.getOrNull(it) } ?: (0..(model.samples.size - 1).coerceAtLeast(0))
-    var index by remember(model, selectedLap) { mutableIntStateOf(initialIndex ?: range.first) }
+    var selectedCorner by remember(model) { mutableStateOf<Int?>(null) }
+    // Corners always look at a lap when there are laps; compare sets a lap against the best one.
+    val compareB = if (view == ReplayView.COMPARE) compareLap(model, selectedLap) else null
+    val shownLap: Int? = when (view) {
+        ReplayView.LAPS -> selectedLap
+        ReplayView.CORNERS -> if (meta.laps.isEmpty()) null else (selectedLap ?: bestIdx)
+        ReplayView.COMPARE -> compareB
+    }
+    val comparison = remember(model, bestIdx, compareB) { if (bestIdx != null && compareB != null) model.compare(bestIdx, compareB) else null }
+    val range = shownLap?.let { model.lapRanges.getOrNull(it) } ?: (0..(model.samples.size - 1).coerceAtLeast(0))
+    var index by remember(model, shownLap) { mutableIntStateOf(initialIndex ?: range.first) }
     var playing by remember { mutableStateOf(false) }
     var placing by remember(model) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val gInfo = remember(model, range) { model.gInfo(range) }
     val at = index.coerceIn(0, (model.samples.size - 1).coerceAtLeast(0))
+    val cursorM = comparison?.distOfSample(at.coerceIn(range))
 
     LaunchedEffect(playing, range) {
         while (playing && model.samples.isNotEmpty()) {
@@ -302,16 +332,21 @@ fun SessionDetailContent(
             }
             VSpace(10f)
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
-                Tile(
-                    Modifier.weight(1.55f).fillMaxHeight(),
-                    label = if (placing) "TAP YOUR LINE WHERE START/FINISH IS" else "REPLAY",
-                    labelColor = if (placing) p.accent else null,
-                    labelRight = selectedLap?.let { "LAP ${meta.laps[it].number}" } ?: "WHOLE DRIVE",
-                    labelRightColor = p.text,
-                ) {
+                Tile(Modifier.weight(1.55f).fillMaxHeight()) {
+                    Row(Modifier.fillMaxWidth().height(44.u), verticalAlignment = Alignment.CenterVertically) {
+                        if (placing) {
+                            Label("TAP YOUR LINE WHERE START/FINISH IS", Modifier.weight(1f), color = p.accent)
+                        } else {
+                            Segmented(ReplayView.entries.map { it.label }, view.ordinal, { view = ReplayView.entries[it]; playing = false }, Modifier.width(430.u), height = 44f, size = 18f)
+                            Spacer(Modifier.weight(1f))
+                            Label(shownLap?.let { "LAP ${meta.laps[it].number}" } ?: "WHOLE DRIVE", color = p.text)
+                        }
+                    }
+                    VSpace(8f)
                     val mapModel = remember(model) {
                         MapModel(0, model.path, null, null, model.gates, null, null, meta.trackId != null)
                     }
+                    val markers = if (view == ReplayView.CORNERS) cornerMarkers(model, shownLap, p, selectedCorner) else emptyList()
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         TrackMap(
                             mapModel,
@@ -320,23 +355,51 @@ fun SessionDetailContent(
                             highlight = range,
                             cursor = if (model.samples.isNotEmpty()) model.position(at) else null,
                             onTap = if (placing) { local, tol -> placing = false; onPlaceLine(local, tol) } else null,
+                            secondary = if (comparison != null && bestIdx != null) model.lapRanges.getOrNull(bestIdx) else null,
+                            ghost = if (comparison != null && cursorM != null) comparison.aPointAt(cursorM) else null,
+                            markers = markers,
                         )
                     }
                     VSpace(8f)
-                    val lanes = remember(model, range, p) { traceLanes(model, range, p) }
-                    ReplayTrace(model, range, at, lanes, { index = it; playing = false }, Modifier.fillMaxWidth().height((30 + 42 * lanes.size).u))
+                    if (comparison != null && cursorM != null) {
+                        CompareTrace(comparison, cursorM, model.corners?.corners ?: emptyList(), { d -> index = comparison.sampleAt(d); playing = false },
+                            Modifier.fillMaxWidth().height((30 + 42 * 3).u))
+                    } else {
+                        val lanes = remember(model, range, p) { traceLanes(model, range, p) }
+                        ReplayTrace(model, range, at, lanes, { index = it; playing = false }, Modifier.fillMaxWidth().height((30 + 42 * lanes.size).u))
+                    }
                     VSpace(6f)
                     Scrubber(at, range, model, { index = it }, playing) { playing = !playing }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.u)) {
-                    CursorPanel(model, at, gInfo, units, Modifier.fillMaxWidth().height(226.u))
-                    val ap = model.ap
-                    if (ap != null) {
-                        EnginePanel(ap, model.timeS(at), onRemoveApLog, Modifier.fillMaxWidth())
-                    } else {
-                        ApPrompt(onAddApLog, Modifier.fillMaxWidth().height(100.u))
+                    when (view) {
+                        ReplayView.LAPS -> {
+                            CursorPanel(model, at, gInfo, units, Modifier.fillMaxWidth().height(226.u))
+                            val ap = model.ap
+                            if (ap != null) {
+                                EnginePanel(ap, model.timeS(at), onRemoveApLog, Modifier.fillMaxWidth())
+                            } else {
+                                ApPrompt(onAddApLog, Modifier.fillMaxWidth().height(100.u))
+                            }
+                            LapTable(model, selectedLap, bestIdx, Modifier.weight(1f).fillMaxWidth()) { selectedLap = it }
+                        }
+                        ReplayView.CORNERS -> CornerTable(
+                            model, shownLap, units, selectedCorner,
+                            onCorner = { ci, sample -> selectedCorner = ci; index = sample; playing = false },
+                            onLap = { selectedLap = it; selectedCorner = null },
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        )
+                        ReplayView.COMPARE -> if (comparison != null && bestIdx != null && compareB != null) {
+                            ComparePanel(model, comparison, bestIdx, compareB, cursorM ?: 0.0, units, { selectedLap = it }, Modifier.fillMaxWidth().height(300.u))
+                            CornerGains(model.corners, bestIdx, compareB, Modifier.fillMaxWidth().weight(1f))
+                        } else {
+                            Tile(Modifier.fillMaxWidth().weight(1f), label = "COMPARE") {
+                                VSpace(10f)
+                                DText("Lap compare needs two timed laps. Use SET LINE to place a start/finish line and time this drive.", 21f,
+                                    color = p.textDim, weight = FontWeight.Medium, maxLines = 3)
+                            }
+                        }
                     }
-                    LapTable(model, selectedLap, bestIdx, Modifier.weight(1f).fillMaxWidth()) { selectedLap = it }
                 }
             }
         }

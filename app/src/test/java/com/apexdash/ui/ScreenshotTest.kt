@@ -35,7 +35,18 @@ import com.apexdash.ui.screens.Tab
 import com.apexdash.ui.screens.TimersScreen
 import com.apexdash.ui.screens.TrackScreen
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.apexdash.core.analysis.DriveSummary
+import com.apexdash.core.analysis.Records
+import com.apexdash.service.NowPlaying
+import com.apexdash.ui.screens.MusicUi
+import com.apexdash.ui.screens.ReplayView
+import com.apexdash.ui.screens.compareLap
 import com.apexdash.ui.theme.ApexTheme
+import com.apexdash.ui.theme.Ignition
+import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.Skin
 import com.apexdash.ui.theme.SweepOverlay
 import com.apexdash.ui.theme.Skins
@@ -83,18 +94,124 @@ class ScreenshotTest {
         banner: Banner? = null,
         skin: Skin = Skins.Motorsport,
         night: Boolean = false,
+        ignition: Ignition = Ignition.OFF,
         content: @Composable () -> Unit,
     ) {
         ApexTheme(night = night, skin = skin, trackMode = tab == Tab.TRACK) {
-            DashScaffold(tab, {}, state, MutableStateFlow(clockMs), banner, null, content)
+            CompositionLocalProvider(LocalIgnition provides ignition) {
+                DashScaffold(tab, {}, state, MutableStateFlow(clockMs), banner, null, content)
+            }
         }
     }
 
-    private fun driveShot(skin: Skin, night: Boolean = false) {
+    private fun driveShot(skin: Skin, night: Boolean = false, music: MusicUi? = null, ignition: Ignition = Ignition.OFF) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
-        paparazzi.snapshot { Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night) {
-            DriveScreen(s, UnitSystem.IMPERIAL, LedMode.G_LOAD, 67.0, gHold = true) {}
+        paparazzi.snapshot { Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night, ignition = ignition) {
+            DriveScreen(s, UnitSystem.IMPERIAL, LedMode.G_LOAD, 67.0, gHold = true, onRequestPermission = {}, music = music)
+        } }
+    }
+
+    // ---------------------------------------------------------------- 1.3: skins, sweep, music
+
+    @Test fun driveRetro() = driveShot(Skins.Retro)
+    @Test fun driveRetroNight() = driveShot(Skins.Retro, night = true)
+    @Test fun gForceRetro() = gShot(Skins.Retro)
+    @Test fun drivingRetro() = drivingShot(Skins.Retro)
+    @Test fun trackRetro() = trackShot(Skins.Retro)
+
+    /** Part way through the start-up sweep: LEDs, speed, G readouts and the G dot running up. */
+    @Test fun driveIgnition() = driveShot(Skins.Motorsport, ignition = Ignition(0.8f, 0.3f))
+
+    /** At the top of the sweep on Retro every segment lights, like a digital dash's lamp test. */
+    @Test fun driveRetroIgnition() = driveShot(Skins.Retro, ignition = Ignition(1f, 0.47f))
+
+    private fun music(playing: Boolean = true) = MusicUi(
+        NowPlaying("Night Run", "Coastline Drive", "Spotify", albumArt(), playing),
+        access = true, onPrevious = {}, onPlayPause = {}, onNext = {},
+    )
+
+    /** Stand-in album art: a dusk gradient with a sun. */
+    private fun albumArt(): ImageBitmap {
+        val b = android.graphics.Bitmap.createBitmap(160, 160, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, 160f, 0xFF2B1055.toInt(), 0xFFFF6A3D.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 160f, 160f, paint)
+        paint.shader = null
+        paint.color = 0xFFFFD36E.toInt()
+        c.drawCircle(80f, 104f, 34f, paint)
+        paint.color = 0xFF14082E.toInt()
+        c.drawRect(0f, 112f, 160f, 160f, paint)
+        return b.asImageBitmap()
+    }
+
+    @Test fun driveMusic() = driveShot(Skins.Motorsport, music = music())
+    @Test fun driveMusicGt() = driveShot(Skins.Gt, music = music(playing = false))
+    @Test fun driveMusicRetro() = driveShot(Skins.Retro, music = MusicUi(null, access = false, onPrevious = {}, onPlayPause = {}, onNext = {}))
+
+    // ---------------------------------------------------------------- 1.3: corners, compare, records
+
+    /** Five laps of the demo circuit (the third includes the stop between blocks, so it's slow). */
+    private fun richReplay(): Pair<ReplayModel, TelemetryEngine> {
+        val seconds = DemoDrive.HOLD_S + drive.plan(0).duration + DemoDrive.HOLD_S + drive.crossingTimes(1)[2] + 3
+        val e = engineAt(seconds, withTrack = true)
+        val dyn = GpsDynamics()
+        val samples = e.sessionFixes.map { Sample(it, dyn.update(it), false) }
+        val meta = SessionMeta("demo", samples.first().fix.utcMs, samples.last().fix.utcMs, e.tripInfo().distanceM, e.tripInfo().movingMs,
+            e.tripInfo().durationMs, e.tripInfo().maxSpeedMps, e.peakG().combined, "demo-circuit", "DEMO CIRCUIT", e.laps, e.bestLapMs,
+            e.sessionPerf, samples.size, 1.0, demo = true)
+        return ReplayModel.build(meta, samples, e.track) to e
+    }
+
+    private fun analysisShot(view: ReplayView, skin: Skin) {
+        val (model, e) = richReplay()
+        val s = stateOf(e)
+        val lap = when (view) {
+            ReplayView.COMPARE -> compareLap(model, 1)!!
+            else -> model.bestLap!!
+        }
+        val r = model.lapRanges[lap]
+        paparazzi.snapshot { Frame(Tab.LOG, s, e.lastFix!!.elapsedMs, skin = skin) {
+            SessionDetailContent(model, UnitSystem.IMPERIAL, {}, {}, {}, { _, _ -> }, initialLap = if (view == ReplayView.COMPARE) 1 else null,
+                initialIndex = r.first + (r.last - r.first) * 3 / 5, initialView = view)
+        } }
+    }
+
+    @Test fun replayCorners() = analysisShot(ReplayView.CORNERS, Skins.Motorsport)
+    @Test fun replayCornersRally() = analysisShot(ReplayView.CORNERS, Skins.Rally)
+    @Test fun replayCompare() = analysisShot(ReplayView.COMPARE, Skins.Motorsport)
+    @Test fun replayCompareGt() = analysisShot(ReplayView.COMPARE, Skins.Gt)
+
+    /** Three "drives" cut from the demo session, so the grip shape visibly grows from the first to the latest. */
+    private fun recordsShot(skin: Skin) {
+        val (model, e) = richReplay()
+        val s = stateOf(e)
+        val day = 86_400_000L
+        val all = model.samples
+        val summaries = listOf(0.3 to 0L, 0.6 to 9L, 1.0 to 23L).map { (frac, days) ->
+            val n = (all.size * frac).toInt()
+            val meta = model.meta.copy(id = "d$days", startUtc = model.meta.startUtc - (23 - days) * day, demo = false,
+                perf = if (frac < 1.0) emptyList() else model.meta.perf)
+            DriveSummary.of(meta, all.take(n))
+        }
+        val records = Records.of(summaries)
+        paparazzi.snapshot { Frame(Tab.LOG, s, e.lastFix!!.elapsedMs, skin = skin) {
+            LogScreen(emptyList(), UnitSystem.IMPERIAL, records, showRecords = true) {}
+        } }
+    }
+
+    @Test fun records() = recordsShot(Skins.Motorsport)
+    @Test fun recordsRally() = recordsShot(Skins.Rally)
+    @Test fun recordsRetro() = recordsShot(Skins.Retro)
+
+    @Test fun setupRetro() {
+        val e = engineAt(30.0, withTrack = false)
+        val s = stateOf(e)
+        val actions = SetupActions({}, {}, {}, {}, {}, {})
+        paparazzi.snapshot { Frame(Tab.SETUP, s, e.lastFix!!.elapsedMs, skin = Skins.Retro) {
+            SetupScreen(AppSettings(demo = true, skin = com.apexdash.data.SkinId.RETRO), s, imuAvailable = false, tracks = emptyList(),
+                driveCount = 12, storageBytes = 3_400_000, version = "1.3.0", actions = actions)
         } }
     }
 

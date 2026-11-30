@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -20,6 +21,7 @@ import com.apexdash.core.Fmt
 import com.apexdash.core.geo.angleDiffDeg
 import com.apexdash.core.model.GVec
 import com.apexdash.ui.theme.LedShape
+import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.u
@@ -27,6 +29,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.max
 
 enum class LedStyle { RAMP, CENTER }
 
@@ -39,11 +42,20 @@ enum class LedStyle { RAMP, CENTER }
 fun LedBar(level: Float, modifier: Modifier = Modifier, style: LedStyle = LedStyle.RAMP, color: Color? = null, segments: Int = 32) {
     val p = LocalPalette.current
     val shape = LocalSkin.current.ledShape
-    val lit by animateFloatAsState(level.coerceIn(0f, 1f), tween(220), label = "led")
+    val animated by animateFloatAsState(level.coerceIn(0f, 1f), tween(220), label = "led")
+    val lit = max(animated, LocalIgnition.current.level)
     Canvas(modifier) {
         val h = size.height
-        val skew = if (shape == LedShape.SLANT) h * 0.6f else 0f
-        val gap = if (shape == LedShape.BAR) h * 0.30f else h * 0.45f
+        val skew = when (shape) {
+            LedShape.SLANT -> h * 0.6f
+            LedShape.VFD -> h * 0.25f
+            else -> 0f
+        }
+        val gap = when (shape) {
+            LedShape.BAR -> h * 0.30f
+            LedShape.VFD -> h * 0.55f
+            else -> h * 0.45f
+        }
         val w = (size.width - skew - gap * (segments - 1)) / segments
         val radius = CornerRadius(h * 0.22f)
         for (i in 0 until segments) {
@@ -77,6 +89,17 @@ fun LedBar(level: Float, modifier: Modifier = Modifier, style: LedStyle = LedSty
                 LedShape.BAR -> {
                     if (on) drawRect(c.copy(alpha = 0.28f), Offset(x - gap * 0.45f, -h * 0.2f), Size(w + gap * 0.9f, h * 1.4f))
                     drawRect(col, Offset(x, 0f), Size(w, h))
+                }
+                LedShape.VFD -> {
+                    val path = Path().apply {
+                        moveTo(x + skew, 0f)
+                        lineTo(x + skew + w, 0f)
+                        lineTo(x + w, h)
+                        lineTo(x, h)
+                        close()
+                    }
+                    if (on) drawPath(path, c.copy(alpha = 0.25f), style = Stroke(gap * 0.7f))
+                    drawPath(path, col)
                 }
             }
         }

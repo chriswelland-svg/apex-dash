@@ -27,8 +27,10 @@ import com.apexdash.core.storage.Exporters
 import com.apexdash.core.sun.Sun
 import com.apexdash.data.AppSettings
 import com.apexdash.data.Exporter
+import com.apexdash.core.voice.Callouts
 import com.apexdash.data.NightMode
 import com.apexdash.data.SessionStore
+import com.apexdash.data.VoiceMode
 import com.apexdash.sensors.DemoSource
 import com.apexdash.sensors.GpsSource
 import com.apexdash.sensors.ImuSource
@@ -134,6 +136,7 @@ class EngineHost(private val app: ApexApp) {
         imuSource.stop()
         demoSource?.stop()
         job?.cancel()
+        app.voice.shutdown()
         running = false
     }
 
@@ -250,6 +253,10 @@ class EngineHost(private val app: ApexApp) {
                         else -> null to Banner.Tone.NEUTRAL
                     }
                     showBanner("LAP ${lap.number}", Fmt.lapTime(lap.timeMs), detail, tone)
+                    if (settings.voice != VoiceMode.OFF) {
+                        val delta = if (best != null && !e.allTimeBest && !e.sessionBest) lap.timeMs - best else null
+                        app.voice.say(Callouts.lap(lap.number, lap.timeMs, lap.valid, e.allTimeBest, e.sessionBest, delta))
+                    }
                 }
                 is EngineEvent.Perf -> {
                     val r = e.result
@@ -272,6 +279,7 @@ class EngineHost(private val app: ApexApp) {
                     }
                     val title = if (r.kind.rolling) "${r.kind.label} MPH" else r.kind.label
                     showBanner(title, value, detail, if (isBest) Banner.Tone.BEST else Banner.Tone.NEUTRAL)
+                    if (settings.voice == VoiceMode.ALL) app.voice.say(Callouts.perf(r, isBest, units))
                 }
             }
         }
@@ -445,6 +453,11 @@ class EngineHost(private val app: ApexApp) {
         showMessage("G-force maxima reset.")
     }
 
+    /** Setup's TEST button: a sample callout at the level the voice will really use. */
+    fun testVoice() {
+        app.voice.say("Apex voice check. Lap 1. 1 23.4. New best.")
+    }
+
     fun recalibrateImu() {
         engine.imu.forget()
         app.settings.update { it.copy(imuCalibration = null) }
@@ -455,7 +468,8 @@ class EngineHost(private val app: ApexApp) {
         val meta = app.sessions.meta(id) ?: return@withContext null
         val samples = app.sessions.samples(id)
         val track = meta.trackId?.let { app.tracks.get(it) }
-        ReplayModel.build(meta, samples, track, app.sessions.apLog(id))
+        // Work out the corner report here, off the main thread, so the CORNERS view opens instantly.
+        ReplayModel.build(meta, samples, track, app.sessions.apLog(id)).also { it.corners }
     }
 
     /**

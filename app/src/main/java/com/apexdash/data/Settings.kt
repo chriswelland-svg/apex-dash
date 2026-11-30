@@ -12,8 +12,14 @@ import kotlinx.serialization.json.Json
 enum class LedMode { G_LOAD, SPEED, OFF }
 enum class NightMode { AUTO, ON, OFF }
 
-/** The dash's look. MOTORSPORT is the original; RALLY is blue and gold; GT is a GT-car multi-function display. */
-enum class SkinId { MOTORSPORT, RALLY, GT }
+/**
+ * The dash's look. MOTORSPORT is the original; RALLY is blue and gold; GT is a GT-car
+ * multi-function display; RETRO is an 80s Japanese digital dash with glowing segment digits.
+ */
+enum class SkinId { MOTORSPORT, RALLY, GT, RETRO }
+
+/** What Apex reads out: nothing, lap times, or lap times plus drag and rolling times. */
+enum class VoiceMode { OFF, LAPS, ALL }
 
 @Serializable
 data class AppSettings(
@@ -35,6 +41,11 @@ data class AppSettings(
     val trackRed: Boolean = true,
     /** G readouts hold their peak for a moment (easier to read) instead of showing live values. */
     val gHold: Boolean = true,
+    val voice: VoiceMode = VoiceMode.ALL,
+    /** The Drive screen shows what's playing (with play / skip) where altitude was. */
+    val musicTile: Boolean = true,
+    /** LEDs and needles sweep up and back when Apex opens, like a cluster at ignition. */
+    val startupSweep: Boolean = true,
 )
 
 class SettingsStore(context: Context) {

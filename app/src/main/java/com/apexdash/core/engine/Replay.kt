@@ -1,5 +1,10 @@
 package com.apexdash.core.engine
 
+import com.apexdash.core.analysis.Corner
+import com.apexdash.core.analysis.CornerFinder
+import com.apexdash.core.analysis.CornerReport
+import com.apexdash.core.analysis.LapComparison
+import com.apexdash.core.analysis.LapTrace
 import com.apexdash.core.aplog.ApOverlay
 import com.apexdash.core.geo.LocalProjection
 import com.apexdash.core.geo.Vec2
@@ -45,6 +50,30 @@ class ReplayModel(
 
     val lapG: List<LapG> by lazy { lapRanges.map { gOf(it) } }
     val driveG: LapG by lazy { gOf(samples.indices) }
+
+    /** Corner-by-corner breakdown of the laps (null without a valid lap). */
+    val corners: CornerReport? by lazy { CornerReport.of(this) }
+
+    /** Every corner of the whole drive, for drives without laps. */
+    val driveCorners: List<Corner> by lazy { CornerFinder.find(samples) }
+
+    private val traces = HashMap<Int, LapTrace?>()
+    private val comparisons = HashMap<Long, LapComparison?>()
+
+    /** Lap [lap] as a start-line-to-start-line trace (cached). */
+    fun lapTrace(lap: Int): LapTrace? = synchronized(traces) { traces.getOrPut(lap) { LapTrace.of(this, lap) } }
+
+    /** Lap [b] measured against lap [a] (cached). */
+    fun compare(a: Int, b: Int): LapComparison? = synchronized(comparisons) {
+        comparisons.getOrPut(a.toLong() shl 32 or b.toLong()) {
+            val ta = lapTrace(a)
+            val tb = lapTrace(b)
+            if (ta == null || tb == null) null else LapComparison.of(ta, tb)
+        }
+    }
+
+    /** The fastest valid lap, or null. */
+    val bestLap: Int? get() = meta.laps.withIndex().filter { it.value.valid }.minByOrNull { it.value.timeMs }?.index
 
     /** Grip shape and maxima for part of the drive (what the replay's G circle shows). */
     fun gInfo(range: IntRange): GInfo {

@@ -269,10 +269,70 @@ val GtNight = GtDay.copy(
 )
 
 /**
+ * RETRO: an 80s Japanese digital dash. Black glass, teal vacuum-fluorescent segments that glow
+ * (unlit segments faintly visible, as on the real thing), amber warnings, printed legends.
+ */
+val RetroDay = Palette(
+    bg = Color(0xFF010605),
+    tile = Color(0xFF030B0A),
+    tileTop = Color(0xFF051311),
+    tileBorder = Color(0xFF0F3D37),
+    bevelHi = Color(0xFF0F3D37),
+    bevelLo = Color(0xFF0F3D37),
+    tileHi = Color(0xFF082321),
+    text = Color(0xFF5DF5DC),
+    textDim = Color(0xFF41C6B2),
+    label = Color(0xFF2E9386),
+    faint = Color(0xFF0F2F2B),
+    accent = Color(0xFFFF9F2E),
+    onAccent = Color(0xFF1A0E00),
+    green = Color(0xFF48F08A),
+    amber = Color(0xFFFFC53D),
+    red = Color(0xFFFF4F5E),
+    purple = Color(0xFFC490FF),
+    blue = Color(0xFF3CC8FF),
+    slate = Color(0xFF2B6B62),
+    ledOff = Color(0xFF0A201D),
+    ledLow = Color(0xFF3DEFD0),
+    ledMid = Color(0xFFFFC53D),
+    ledHigh = Color(0xFFFF4F5E),
+)
+
+val RetroNight = RetroDay.copy(
+    bg = Color(0xFF000302),
+    tile = Color(0xFF020807),
+    tileTop = Color(0xFF030D0B),
+    tileBorder = Color(0xFF0A2B27),
+    bevelHi = Color(0xFF0A2B27),
+    bevelLo = Color(0xFF0A2B27),
+    tileHi = Color(0xFF061917),
+    text = Color(0xFF46C7B2),
+    textDim = Color(0xFF349E8E),
+    label = Color(0xFF236C62),
+    faint = Color(0xFF0B231F),
+    accent = Color(0xFFCC7E22),
+    onAccent = Color(0xFF140A00),
+    green = Color(0xFF36B96A),
+    amber = Color(0xFFCC9C2E),
+    red = Color(0xFFCC3F4B),
+    purple = Color(0xFF9C72CC),
+    blue = Color(0xFF2FA0CC),
+    slate = Color(0xFF214F49),
+    ledOff = Color(0xFF071714),
+    ledLow = Color(0xFF31BFA6),
+    ledMid = Color(0xFFCC9C2E),
+    ledHigh = Color(0xFFCC3F4B),
+)
+
+/** True for strongly coloured "white" (Retro's teal numerals), which would clash with red panels. */
+private fun Color.isTinted(): Boolean = maxOf(red, green, blue) - minOf(red, green, blue) > 0.25f
+
+/**
  * Track mode: the dash goes red, like a road car switched into its race setting. Panels, borders,
  * labels and the highlight turn red; timing colours (green gaining, red losing, purple best) stay.
  */
 fun redline(p: Palette, night: Boolean): Palette = if (!night) p.copy(
+    text = if (p.text.isTinted()) Color(0xFFFFF0EE) else p.text,
     bg = Color(0xFF0C0303),
     tile = Color(0xFF160707),
     tileTop = Color(0xFF210A0A),
@@ -291,6 +351,7 @@ fun redline(p: Palette, night: Boolean): Palette = if (!night) p.copy(
     ledMid = Color(0xFFFF2A1F),
     ledHigh = Color(0xFFFFFFFF),
 ) else p.copy(
+    text = if (p.text.isTinted()) Color(0xFFDCC8C8) else p.text,
     bg = Color(0xFF060101),
     tile = Color(0xFF0E0404),
     tileTop = Color(0xFF150606),
@@ -336,11 +397,14 @@ val ChakraPetch = FontFamily(
 
 // ---------------------------------------------------------------------------------- skins
 
-/** How panels are drawn: flat with a hairline, rally plates with cut corners, or GT glass with a bezel. */
-enum class TileStyle { FLAT, RALLY, BEVEL }
+/**
+ * How panels are drawn: flat with a hairline, rally plates with cut corners, GT glass with a
+ * bezel, or black VFD glass with legends printed in reverse (Retro).
+ */
+enum class TileStyle { FLAT, RALLY, BEVEL, VFD }
 
-/** LED strip segments: rounded pills, slanted rally blocks, or glowing bars. */
-enum class LedShape { ROUNDED, SLANT, BAR }
+/** LED strip segments: rounded pills, slanted rally blocks, glowing bars, or slim slanted VFD bars. */
+enum class LedShape { ROUNDED, SLANT, BAR, VFD }
 
 @Immutable
 class Skin(
@@ -356,6 +420,8 @@ class Skin(
     val tileStyle: TileStyle,
     val radius: Float,
     val ledShape: LedShape,
+    /** Numbers are drawn as seven-segment digits (with the unlit segments faintly showing). */
+    val segments: Boolean = false,
 ) {
     fun palette(night: Boolean) = if (night) this.night else day
 }
@@ -376,12 +442,18 @@ object Skins {
         GtDay, GtNight, ChakraPetch, italic = false, sizeScale = 0.74f,
         tileStyle = TileStyle.BEVEL, radius = 10f, ledShape = LedShape.BAR,
     )
-    val all = listOf(Motorsport, Rally, Gt)
+    val Retro = Skin(
+        SkinId.RETRO, "RETRO", "80s digital dash",
+        RetroDay, RetroNight, Barlow, italic = false, sizeScale = 1f,
+        tileStyle = TileStyle.VFD, radius = 3f, ledShape = LedShape.VFD, segments = true,
+    )
+    val all = listOf(Motorsport, Rally, Gt, Retro)
 
     fun of(id: SkinId): Skin = when (id) {
         SkinId.MOTORSPORT -> Motorsport
         SkinId.RALLY -> Rally
         SkinId.GT -> Gt
+        SkinId.RETRO -> Retro
     }
 }
 

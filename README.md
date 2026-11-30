@@ -6,14 +6,41 @@ stays plugged in.
 
 <p>
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_gForce.png" width="49%" alt="G-FORCE screen, Motorsport skin">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveRetro.png" width="49%" alt="Drive screen, Retro skin with segment digits">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_replayCorners.png" width="49%" alt="Corner report in the drive log">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_replayCompare.png" width="49%" alt="Two laps compared">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_records.png" width="49%" alt="All-time records and grip shape">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
-  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveRally.png" width="49%" alt="Drive screen, Rally skin">
-  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveGt.png" width="49%" alt="Drive screen, GT skin">
 </p>
 
-**Download:** `Apex-1.2.1.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
-(1.7 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
+**Download:** `Apex-1.3.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+(1.8 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 1.3**
+- **Corner report** (*LOG > a drive > CORNERS*): every corner is found and numbered T1, T2… from
+  the start line, with peak G, slowest speed, and speed in and out. Each corner's G is printed
+  on the map. A **VS BEST** column shows how each lap did against the fastest lap through that
+  corner, and **IDEAL LAP** adds up your best corners. Drives without laps list their hardest
+  corners instead.
+- **Lap compare** (*COMPARE*): any lap against your best, on one graph by distance round the lap:
+  speed, the running gap (green ahead, red behind) and lateral G. Both cars are on the map, and
+  **Where the time went** shows what each corner gained or lost.
+- **Records** (*LOG > RECORDS*): hardest corner, hardest braking, hardest launch, top speed, best
+  0–60 and 1/4 mile across every saved drive, each with its date and a mini map of where it
+  happened. Your all-time grip shape is shown with your first and latest drives on top, and peak
+  G is charted drive by drive.
+- **Voice callouts** (*Setup > Voice callouts*): lap times ("Lap 3, 1 23.4, plus 0.42"), 0–60,
+  1/4 mile, 60–0 and rolling times, spoken over the music like a sat-nav. **TEST** plays a sample.
+- **Now playing** on the Drive screen: song, artwork, and previous / play / next where altitude was
+  (altitude moves up next to the heading). The buttons work straight away. To see the song, tap
+  *Setup > Music on Drive screen > ALLOW* and switch on Apex under notification access. Apex
+  only reads what's playing.
+- **RETRO skin**: an 80s Japanese digital dash with glowing teal seven-segment digits, unlit
+  segments faintly visible, and legends printed in reverse.
+- **Start-up sweep**: when Apex opens, the LEDs, meters, needles and numbers sweep up and back
+  like a cluster at ignition. On RETRO every segment lights, like a lamp test. Switch it off in
+  *Setup > Startup sweep*.
 
 **New in 1.2** (ideas from the GT-R's multi-function display)
 - **METRICS page:** accelerator and braking meters and a steering-style dial showing how fast the
@@ -58,7 +85,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.2.1.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.3.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -97,6 +124,11 @@ Installing a newer APK over the old one keeps your drives, tracks and bests.
   drive. **REMOVE** takes it off again.
 - **Rolling times** pop up after a hard pull on the road. During a launch from a stop, or with a
   track loaded, they're recorded quietly on **TIMERS** instead.
+- **After a track day:** open the drive in **LOG**. **CORNERS** shows where each lap was quick or
+  slow, corner by corner. Tap a corner to jump the cursor to its apex. **COMPARE** puts any lap
+  against your best. Pick the lap with the L1, L2… chips.
+- **Records** only count real drives. Demo drives show there only until your first real drive is
+  saved, so you can try the page while parked.
 
 ## Faster GPS (optional)
 
@@ -123,9 +155,10 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 40 engine tests (lap, delta, drag, rolling, braking and G-force statistics checked
-against the simulator's exact answers, plus Accessport log parsing and alignment) and the 30
-screen renders (every screen, all three skins, night mode, track mode and 1024x600).
+Runs the 47 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
+alignment, records and voice callout wording) and the 48 screen renders (every screen, all four
+skins, night mode, track mode, the start-up sweep and 1024x600).
 
 ```bash
 gradlew.bat recordPaparazziDebug
