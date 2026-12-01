@@ -41,7 +41,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.apexdash.core.analysis.DriveSummary
 import com.apexdash.core.analysis.Records
 import com.apexdash.service.NowPlaying
+import com.apexdash.data.DriveProfiles
 import com.apexdash.ui.screens.MusicUi
+import com.apexdash.ui.screens.ProfileFlash
+import com.apexdash.ui.screens.ProfileMenu
 import com.apexdash.ui.screens.ReplayView
 import com.apexdash.ui.screens.compareLap
 import com.apexdash.ui.theme.ApexTheme
@@ -85,7 +88,10 @@ class ScreenshotTest {
     // Mid-corner on the third lap, so the track has a best lap, sectors and a live delta.
     private val midLapSeconds = DemoDrive.HOLD_S + crossings[1] + 51
 
-    /** The app frame. The Track tab renders in track mode (red), as it does in the app by default. */
+    /**
+     * The app frame. The Track tab renders in track mode (red), as it does in the app by default.
+     * On DRIVE, [profileIndex] lights the matching dot under DRIVE (0 Drive, 1 G-Force, 2 Metrics).
+     */
     @Composable
     private fun Frame(
         tab: Tab,
@@ -95,14 +101,60 @@ class ScreenshotTest {
         skin: Skin = Skins.Motorsport,
         night: Boolean = false,
         ignition: Ignition = Ignition.OFF,
+        profileIndex: Int = 0,
+        overlay: @Composable () -> Unit = {},
         content: @Composable () -> Unit,
     ) {
         ApexTheme(night = night, skin = skin, trackMode = tab == Tab.TRACK) {
             CompositionLocalProvider(LocalIgnition provides ignition) {
-                DashScaffold(tab, {}, state, MutableStateFlow(clockMs), banner, null, content)
+                DashScaffold(
+                    tab = tab, onTab = {}, state = state, clock = MutableStateFlow(clockMs), banner = banner, message = null,
+                    driveDots = if (tab == Tab.DRIVE) DriveProfiles.builtIn.size to profileIndex else null,
+                    overlay = overlay, content = content,
+                )
             }
         }
     }
+
+    // ---------------------------------------------------------------- 1.4: drive profiles
+
+    /** Holding DRIVE: the profile menu over the dash. */
+    private fun profileMenuShot(skin: Skin, current: String) {
+        val e = engineAt(midLapSeconds, withTrack = true)
+        val s = stateOf(e)
+        val index = DriveProfiles.indexOf(DriveProfiles.builtIn, current)
+        paparazzi.snapshot {
+            Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = index, overlay = {
+                ProfileMenu(DriveProfiles.builtIn, current, swipe = true, onPick = {}, onDismiss = {})
+            }) {
+                when (current) {
+                    DriveProfiles.G_FORCE -> GScreen(s, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), hold = true) {}
+                    else -> DriveScreen(s, UnitSystem.IMPERIAL, LedMode.G_LOAD, 67.0, gHold = true, onRequestPermission = {}, music = music())
+                }
+            }
+        }
+    }
+
+    @Test fun profileMenu() = profileMenuShot(Skins.Motorsport, DriveProfiles.DRIVE)
+    @Test fun profileMenuGt() = profileMenuShot(Skins.Gt, DriveProfiles.G_FORCE)
+    @Test fun profileMenuRetro() = profileMenuShot(Skins.Retro, DriveProfiles.DRIVE)
+
+    /** Just switched to G-FORCE: the name flashes up over the new page. */
+    private fun profileFlashShot(skin: Skin) {
+        val e = engineAt(midLapSeconds, withTrack = true)
+        val s = stateOf(e)
+        paparazzi.snapshot {
+            Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = 1) {
+                Box {
+                    GScreen(s, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), hold = true) {}
+                    ProfileFlash(0, "G-FORCE", 3, 1, forceVisible = true)
+                }
+            }
+        }
+    }
+
+    @Test fun profileFlash() = profileFlashShot(Skins.Motorsport)
+    @Test fun profileFlashRally() = profileFlashShot(Skins.Rally)
 
     private fun driveShot(skin: Skin, night: Boolean = false, music: MusicUi? = null, ignition: Ignition = Ignition.OFF) {
         val e = engineAt(midLapSeconds, withTrack = true)
@@ -218,7 +270,7 @@ class ScreenshotTest {
     private fun gShot(skin: Skin, night: Boolean = false) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
-        paparazzi.snapshot { Frame(Tab.G, s, e.lastFix!!.elapsedMs, skin = skin, night = night) {
+        paparazzi.snapshot { Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night, profileIndex = 1) {
             GScreen(s, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), hold = true) {}
         } }
     }
@@ -234,7 +286,7 @@ class ScreenshotTest {
     private fun drivingShot(skin: Skin) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
-        paparazzi.snapshot { Frame(Tab.DRIVING, s, e.lastFix!!.elapsedMs, skin = skin) {
+        paparazzi.snapshot { Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = 2) {
             DrivingScreen(s, UnitSystem.IMPERIAL, hold = true)
         } }
     }

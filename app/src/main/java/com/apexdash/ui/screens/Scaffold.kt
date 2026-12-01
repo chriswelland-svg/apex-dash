@@ -5,9 +5,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apexdash.core.Fmt
@@ -48,11 +51,16 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// DRIVING keeps its name in code (saved screen state refers to it); the rail shows it as METRICS.
+/** The rail. G-FORCE and METRICS (tabs before 1.4) are now profiles inside DRIVE. */
 enum class Tab(val label: String) {
-    DRIVE("DRIVE"), G("G-FORCE"), DRIVING("METRICS"), TRACK("TRACK"), TIMERS("TIMERS"), LOG("LOG"), SETUP("SETUP")
+    DRIVE("DRIVE"), TRACK("TRACK"), TIMERS("TIMERS"), LOG("LOG"), SETUP("SETUP")
 }
 
+/**
+ * The frame round every screen: the rail on the left and the content. [onTabHold] is a long
+ * press on a rail button (DRIVE opens its profile menu); [driveDots] is (profile count, current
+ * profile) for the dots under DRIVE; [overlay] draws above everything (the profile menu).
+ */
 @Composable
 fun DashScaffold(
     tab: Tab,
@@ -61,12 +69,15 @@ fun DashScaffold(
     clock: StateFlow<Long>,
     banner: Banner?,
     message: String?,
+    onTabHold: ((Tab) -> Unit)? = null,
+    driveDots: Pair<Int, Int>? = null,
+    overlay: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val p = LocalPalette.current
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Row(Modifier.fillMaxSize()) {
-            Rail(tab, onTab, state, clock)
+            Rail(tab, onTab, onTabHold, driveDots, state, clock)
             Box(Modifier.weight(1f).fillMaxHeight().padding(top = 12.u, bottom = 12.u, end = 12.u)) { content() }
         }
         AnimatedVisibility(
@@ -91,19 +102,24 @@ fun DashScaffold(
                     .padding(horizontal = 24.u, vertical = 14.u),
             ) { DText(message, 22f, color = p.text, weight = FontWeight.SemiBold) }
         }
+        overlay()
     }
 }
 
 @Composable
-private fun Rail(tab: Tab, onTab: (Tab) -> Unit, state: DashState, clock: StateFlow<Long>) {
-    val p = LocalPalette.current
+private fun Rail(tab: Tab, onTab: (Tab) -> Unit, onTabHold: ((Tab) -> Unit)?, driveDots: Pair<Int, Int>?, state: DashState, clock: StateFlow<Long>) {
     Column(
         Modifier.width(132.u).fillMaxHeight().padding(start = 12.u, end = 10.u, top = 14.u, bottom = 14.u),
     ) {
         Wordmark()
         VSpace(22f)
         Tab.entries.forEach { t ->
-            RailButton(t.label, t == tab) { onTab(t) }
+            RailButton(
+                t.label, t == tab,
+                dots = driveDots.takeIf { t == Tab.DRIVE },
+                onClick = { onTab(t) },
+                onLongClick = onTabHold?.let { hold -> { hold(t) } },
+            )
             VSpace(8f)
         }
         Spacer(Modifier.weight(1f))
@@ -127,22 +143,39 @@ private fun Wordmark() {
     }
 }
 
+/** A rail button. A long press gives a little haptic tick (where the head unit has a motor). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RailButton(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RailButton(label: String, selected: Boolean, dots: Pair<Int, Int>?, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
     val p = LocalPalette.current
     val shape = controlShape()
+    val haptics = LocalHapticFeedback.current
     Row(
         Modifier
             .fillMaxWidth()
             .height(62.u)
             .clip(shape)
             .background(if (selected) p.tileHi else Color.Transparent)
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick?.let { hold ->
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        hold()
+                    }
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(5.u).fillMaxHeight().background(if (selected) p.accent else Color.Transparent))
         HSpace(12f)
-        DText(label, 23f, color = if (selected) p.text else p.label, weight = FontWeight.Bold, tracking = 0.08f)
+        Column {
+            DText(label, 23f, color = if (selected) p.text else p.label, weight = FontWeight.Bold, tracking = 0.08f)
+            if (dots != null && dots.first > 1) {
+                VSpace(6f)
+                ProfileDots(dots.first, dots.second, 7f)
+            }
+        }
     }
 }
 

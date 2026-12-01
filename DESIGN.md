@@ -29,8 +29,27 @@ are fixed.
 
 ## 2. Screens
 
-Left rail: **DRIVE · G-FORCE · METRICS · TRACK · TIMERS · LOG · SETUP**, plus GPS status, recording
-indicator and a GPS-synced clock.
+Left rail: **DRIVE · TRACK · TIMERS · LOG · SETUP**, plus GPS status, recording indicator and a
+GPS-synced clock.
+
+**Drive profiles** (1.4): DRIVE holds several pages, its profiles: Drive, G-Force and Metrics
+(described below). There is deliberately no switcher on the dash, so each page stays as clean as
+a screen of its own:
+
+- **Tap DRIVE again** to step to the next profile, like a car's DISP button: one large target,
+  usable on the move.
+- **Hold DRIVE** (with a haptic tick where the unit has a motor) to open a menu beside the rail:
+  every profile with a sketch of its layout, the current one marked. Tap outside or press Back to
+  close it.
+- **Swipe** sideways anywhere on the dash: past 12% of the width, and at least twice as far across
+  as down. Swipes are watched without taking taps from buttons; once one fires, the rest of that
+  touch is used up so it can't also press something. Can be switched off.
+- Dots under DRIVE show the profile count and the current one, even from other tabs. On a switch
+  the page slides the way you went and the name flashes up for 0.9 s. The last profile is saved and
+  reopened at start-up. Back steps out of a profile to the first one before leaving the app.
+
+Profiles are stable string ids in a saved order (`AppSettings.profile`, `profileOrder`), so the
+coming profile editor can add custom layouts to the same list, menu and gestures.
 
 **Skins** (Setup): every screen is drawn from one palette + typeface + panel style, so a skin
 changes the whole dash at once.
@@ -179,4 +198,8 @@ app/src/test/  engine tests against simulator ground truth + Paparazzi screensho
 
 1. Native Bluetooth GPS: NMEA over SPP (Garmin GLO 2, XGPS160, Qstarz) and RaceBox Mini BLE (25 Hz + IMU).
 2. Optional live engine data from an OBD-II BLE dongle (boost, RPM, coolant, throttle, gear) shown as extra tiles. Needs a splitter while the Accessport is plugged in. (Accessport logs can already be added after a drive.)
-3. Track rename, compare against the all-time best lap from an earlier session, auto-launch when the head unit wakes, a floating G meter over Maps.
+3. **Profile editor** (next): your own Drive profiles built from ready-made layouts (one big
+   gauge, split, hero plus two, dash-style, grid) and a library of tiles (speed, G ball, G
+   readouts, maxima, last corner and braking, G graph, pedal meters, steering, heading, music, trip
+   stats, lap delta), each tile sizing itself to its slot. Reorder and hide profiles too.
+4. Track rename, compare against the all-time best lap from an earlier session, auto-launch when the head unit wakes, a floating G meter over Maps.
