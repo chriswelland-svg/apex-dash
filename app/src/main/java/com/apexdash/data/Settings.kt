@@ -46,6 +46,12 @@ data class AppSettings(
     val musicTile: Boolean = true,
     /** LEDs and needles sweep up and back when Apex opens, like a cluster at ignition. */
     val startupSweep: Boolean = true,
+    /** The DRIVE tab's current profile (see [DriveProfiles]); reopened on the next start. */
+    val profile: String = DriveProfiles.DRIVE,
+    /** The order profiles are stepped through and listed in the hold menu. */
+    val profileOrder: List<String> = DriveProfiles.defaultOrder,
+    /** A sideways swipe on the dash moves to the next or previous profile. */
+    val profileSwipe: Boolean = true,
 )
 
 class SettingsStore(context: Context) {

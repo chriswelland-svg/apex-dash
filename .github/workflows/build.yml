@@ -1,0 +1,50 @@
+# Runs every engine test, renders every screen and builds the app on GitHub's Linux machines.
+# The renders can't run on the development PC any more (Windows Smart App Control blocks the
+# renderer's native library), so this is where screenshots come from. Download them from the
+# run's "screenshots" artifact.
+name: Tests and screenshots
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Tests, screen renders and app build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Engine tests and screen renders
+        run: ./gradlew --no-daemon recordPaparazziDebug
+
+      - name: Build the app
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: app/src/test/snapshots/images/
+          if-no-files-found: error
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: app/build/reports/tests/

@@ -13,9 +13,19 @@ stays plugged in.
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
 
-**Download:** `Apex-1.3.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+**Download:** `Apex-1.4.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
 (1.8 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 1.4**
+- **One DRIVE tab with profiles:** G-FORCE and METRICS are now profiles inside DRIVE, so the rail
+  is down to five tabs. Nothing on the dash switches them:
+  - **Tap DRIVE again** to step Drive → G-Force → Metrics → Drive, like a car's DISP button.
+  - **Hold DRIVE** for a menu of every profile with a sketch of its layout, and tap one to jump to it.
+  - **Swipe the dash** sideways for the next or previous profile. You can switch this off in *Setup > Drive profiles*.
+- The dots under DRIVE show which profile you're on, and its name flashes up for a moment when you
+  switch. Apex reopens on the profile you used last, and Back returns to Drive.
+- Profiles are the groundwork for building your own layouts, coming next.
 
 **New in 1.3**
 - **Corner report** (*LOG > a drive > CORNERS*): every corner is found and numbered T1, T2… from
@@ -85,7 +95,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.3.0.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.4.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -109,7 +119,7 @@ Installing a newer APK over the old one keeps your drives, tracks and bests.
   car is switched off. Find them under **LOG**.
 - **G-force:** the dot moves the way you're pushed (up when braking, down when accelerating,
   towards the outside of a turn). The outline is your grip shape for this drive; **RESET** on the
-  G-FORCE screen starts it fresh (the drive's log keeps its peak). *Setup > G readouts > Live*
+  G-FORCE profile starts it fresh (the drive's log keeps its peak). *Setup > G readouts > Live*
   shows live numbers instead of held peaks.
 - **Lap timing:** on **TRACK**, press **SET LINE HERE** as you cross the start/finish line. You can
   also tap your driving line on the map, even after you've driven. Earlier laps are timed too.
@@ -155,10 +165,12 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 47 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 51 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
-alignment, records and voice callout wording) and the 48 screen renders (every screen, all four
-skins, night mode, track mode, the start-up sweep and 1024x600).
+alignment, records, voice callout wording and Drive profiles) and the 53 screen renders (every
+screen, all four skins, night mode, track mode, the start-up sweep, the profile menu and 1024x600).
+The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully
+on; the engine tests and the app build are unaffected.
 
 ```bash
 gradlew.bat recordPaparazziDebug
