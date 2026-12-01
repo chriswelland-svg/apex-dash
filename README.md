@@ -7,8 +7,8 @@ stays plugged in.
 <p>
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_gForce.png" width="49%" alt="G-FORCE screen, Motorsport skin">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveRetro.png" width="49%" alt="Drive screen, Retro skin with segment digits">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_profileMenu.png" width="49%" alt="Holding DRIVE: the profile menu">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_replayCorners.png" width="49%" alt="Corner report in the drive log">
-  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_replayCompare.png" width="49%" alt="Two laps compared">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_records.png" width="49%" alt="All-time records and grip shape">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
@@ -170,7 +170,9 @@ corner timing, all checked against the simulator's exact answers, plus Accesspor
 alignment, records, voice callout wording and Drive profiles) and the 53 screen renders (every
 screen, all four skins, night mode, track mode, the start-up sweep, the profile menu and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully
-on; the engine tests and the app build are unaffected.
+on (the engine tests and the app build are unaffected). GitHub runs everything, renders included,
+for every pull request and every push to `main`: download the screens from the run's
+**screenshots** artifact.
 
 ```bash
 gradlew.bat recordPaparazziDebug
