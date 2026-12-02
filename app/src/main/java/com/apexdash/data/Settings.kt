@@ -52,6 +52,8 @@ data class AppSettings(
     val profileOrder: List<String> = DriveProfiles.defaultOrder,
     /** A sideways swipe on the dash moves to the next or previous profile. */
     val profileSwipe: Boolean = true,
+    /** The user's own layouts (TRACK DAY and CRUISE to start with). */
+    val customProfiles: List<CustomProfile> = CustomLayouts.defaults(),
 )
 
 class SettingsStore(context: Context) {

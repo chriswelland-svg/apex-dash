@@ -4,12 +4,14 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,10 +20,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apexdash.ApexApp
 import com.apexdash.BuildConfig
+import com.apexdash.data.CustomLayouts
+import com.apexdash.data.CustomProfile
 import com.apexdash.data.DriveProfiles
+import com.apexdash.data.PlacedWidget
+import com.apexdash.data.WidgetGrid
 import com.apexdash.service.MediaListenerService
+import com.apexdash.ui.screens.ConfirmDialog
+import com.apexdash.ui.screens.CustomProfilePage
 import com.apexdash.ui.screens.DashScaffold
 import com.apexdash.ui.screens.DriveProfileTab
+import com.apexdash.ui.screens.EditRail
+import com.apexdash.ui.screens.RenameDialog
+import com.apexdash.ui.screens.WidgetContext
+import com.apexdash.ui.screens.WidgetLibrary
 import com.apexdash.ui.screens.DriveScreen
 import com.apexdash.ui.screens.DrivingScreen
 import com.apexdash.ui.screens.GScreen
@@ -40,6 +52,9 @@ import com.apexdash.ui.theme.Skins
 import com.apexdash.ui.theme.rememberIgnition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Custom profiles can only be edited below this speed (about 7 mph); editing closes above it. */
+private const val EDIT_MAX_SPEED_MPS = 3.0
 
 @Composable
 fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
@@ -64,7 +79,8 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
     val units = settings.units
 
     // DRIVE's profiles: tap DRIVE again for the next one, hold it for the list, or swipe the dash.
-    val profiles = remember(settings.profileOrder) { DriveProfiles.all(settings.profileOrder) }
+    val customs = remember(settings.customProfiles) { CustomLayouts.withDefaults(settings.customProfiles) }
+    val profiles = remember(settings.profileOrder, customs) { DriveProfiles.all(settings.profileOrder, customs) }
     val profileIndex = DriveProfiles.indexOf(profiles, settings.profile)
     val profile = profiles[profileIndex]
     var menuOpen by remember { mutableStateOf(false) }
@@ -87,14 +103,88 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
         tab = t
     }
 
-    // Head unit Back button: close the menu or a replay, return to Drive and its first profile, then leave.
+    // Editing a custom profile: only while stopped. The rail becomes the editing toolbar until DONE.
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var selectedWidget by remember { mutableStateOf<Int?>(null) }
+    val undo = remember { mutableStateListOf<List<PlacedWidget>>() }
+    var libraryOpen by remember { mutableStateOf(false) }
+    var renameOpen by remember { mutableStateOf(false) }
+    var resetOpen by remember { mutableStateOf(false) }
+    val parked = state.demo || state.speedMps < EDIT_MAX_SPEED_MPS
+    fun updateCustom(id: String, change: (CustomProfile) -> CustomProfile) = app.settings.update { s ->
+        s.copy(customProfiles = CustomLayouts.withDefaults(s.customProfiles).map { if (it.id == id) change(it) else it })
+    }
+    fun currentCustom(id: String) = CustomLayouts.withDefaults(app.settings.value.customProfiles).first { it.id == id }
+    fun commitLayout(id: String, widgets: List<PlacedWidget>) {
+        val before = currentCustom(id).widgets
+        if (widgets == before || !WidgetGrid.isValid(widgets)) return
+        undo += before
+        if (undo.size > 40) undo.removeAt(0)
+        updateCustom(id) { it.copy(widgets = widgets) }
+    }
+    fun startEditing(id: String) {
+        menuOpen = false
+        if (!parked) {
+            host.showMessage("Stop the car to edit a profile.")
+            return
+        }
+        if (tab != Tab.DRIVE) openSession = null
+        tab = Tab.DRIVE
+        if (id != app.settings.value.profile) showProfile(id, if (DriveProfiles.indexOf(profiles, id) >= profileIndex) 1 else -1)
+        editingId = id
+        selectedWidget = null
+        undo.clear()
+    }
+    fun stopEditing() {
+        editingId = null
+        selectedWidget = null
+        libraryOpen = false
+        renameOpen = false
+        resetOpen = false
+    }
+    // Editing closes by itself if the car moves off.
+    LaunchedEffect(editingId, parked) {
+        if (editingId != null && !parked) {
+            stopEditing()
+            host.showMessage("Editing closed while moving. Your changes are saved.")
+        }
+    }
+
+    // Head unit Back button: close dialogs or editing, the menu or a replay, return to Drive and its
+    // first profile, then leave.
     val firstProfile = profiles.first().id
-    BackHandler(enabled = menuOpen || openSession != null || tab != Tab.DRIVE || profile.id != firstProfile) {
+    BackHandler(enabled = editingId != null || menuOpen || openSession != null || tab != Tab.DRIVE || profile.id != firstProfile) {
         when {
+            libraryOpen -> libraryOpen = false
+            renameOpen -> renameOpen = false
+            resetOpen -> resetOpen = false
+            editingId != null -> stopEditing()
             menuOpen -> menuOpen = false
             openSession != null -> openSession = null
             tab != Tab.DRIVE -> tab = Tab.DRIVE
             else -> showProfile(firstProfile, -1)
+        }
+    }
+    val widgetCtx = WidgetContext(
+        state, units, settings.gHold, host.clock,
+        music = if (settings.musicTile) MusicUi(nowPlaying, musicAccess, app.nowPlaying::previous, app.nowPlaying::playPause, app.nowPlaying::next) else null,
+        ledMode = settings.ledMode, ledMaxSpeedMps = settings.ledMaxSpeedMps, onResetG = host::resetGStats,
+    )
+    val editingNow = editingId
+    val editRail: (@Composable ColumnScope.() -> Unit)? = if (editingNow == null) null else {
+        {
+            EditRail(
+                name = customs.firstOrNull { it.id == editingNow }?.name ?: "",
+                canUndo = undo.isNotEmpty(),
+                onAdd = { libraryOpen = true },
+                onUndo = {
+                    undo.removeLastOrNull()?.let { prev -> updateCustom(editingNow) { it.copy(widgets = prev) } }
+                    selectedWidget = null
+                },
+                onRename = { renameOpen = true },
+                onReset = { resetOpen = true },
+                onDone = ::stopEditing,
+            )
         }
     }
 
@@ -141,12 +231,52 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                     }
                 },
                 driveDots = profiles.size to profileIndex,
+                railContent = editRail,
                 overlay = {
-                    if (menuOpen) {
-                        ProfileMenu(profiles, profile.id, settings.profileSwipe, onPick = { id ->
-                            menuOpen = false
-                            showProfile(id, if (DriveProfiles.indexOf(profiles, id) >= profileIndex) 1 else -1)
-                        }, onDismiss = { menuOpen = false })
+                    val editing = editingId
+                    when {
+                        editing != null && libraryOpen -> WidgetLibrary(widgetCtx, onPick = { type ->
+                            libraryOpen = false
+                            val layout = currentCustom(editing).widgets
+                            val added = WidgetGrid.planAdd(layout, type)
+                            if (added == null) {
+                                host.showMessage("No room for that. Make something smaller or remove a widget first.")
+                            } else {
+                                commitLayout(editing, layout + added)
+                                selectedWidget = added.id
+                            }
+                        }, onClose = { libraryOpen = false })
+                        editing != null && renameOpen -> RenameDialog(customs.first { it.id == editing }.name, onSave = { name ->
+                            renameOpen = false
+                            if (name.isNotBlank()) {
+                                updateCustom(editing) { it.copy(name = name) }
+                                flashTrigger++
+                            }
+                        }, onDismiss = { renameOpen = false })
+                        editing != null && resetOpen -> {
+                            val name = customs.first { it.id == editing }.name
+                            ConfirmDialog(
+                                title = "Reset $name?",
+                                body = "Its widgets go back to how Apex first set them out. You can undo this.",
+                                confirm = "RESET",
+                                onConfirm = {
+                                    resetOpen = false
+                                    CustomLayouts.default(editing)?.let { d -> commitLayout(editing, d.widgets) }
+                                    selectedWidget = null
+                                },
+                                onDismiss = { resetOpen = false },
+                            )
+                        }
+                        menuOpen -> ProfileMenu(
+                            profiles, profile.id, settings.profileSwipe,
+                            onPick = { id ->
+                                menuOpen = false
+                                showProfile(id, if (DriveProfiles.indexOf(profiles, id) >= profileIndex) 1 else -1)
+                            },
+                            onDismiss = { menuOpen = false },
+                            custom = customs,
+                            onEdit = ::startEditing,
+                        )
                     }
                 },
             ) {
@@ -154,21 +284,29 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                     Tab.DRIVE -> DriveProfileTab(
                         profileId = profile.id,
                         direction = slideDir,
-                        swipe = settings.profileSwipe,
+                        swipe = settings.profileSwipe && editingId == null,
                         onSwipe = ::stepProfile,
                         flashTrigger = flashTrigger,
                         flashName = profile.name,
                         count = profiles.size,
                         index = profileIndex,
                     ) { id ->
-                        when (id) {
-                            DriveProfiles.G_FORCE -> GScreen(state, units, host.clock, settings.gHold, host::resetGStats)
-                            DriveProfiles.METRICS -> DrivingScreen(state, units, settings.gHold)
+                        val custom = customs.firstOrNull { it.id == id }
+                        when {
+                            custom != null -> CustomProfilePage(
+                                profile = custom,
+                                ctx = widgetCtx,
+                                editing = editingId == id,
+                                selected = selectedWidget,
+                                onSelect = { selectedWidget = it },
+                                onLayout = { commitLayout(id, it) },
+                                onHold = { startEditing(id) },
+                            )
+                            id == DriveProfiles.G_FORCE -> GScreen(state, units, host.clock, settings.gHold, host::resetGStats)
+                            id == DriveProfiles.METRICS -> DrivingScreen(state, units, settings.gHold)
                             else -> DriveScreen(
                                 state, units, settings.ledMode, settings.ledMaxSpeedMps, settings.gHold, onRequestPermission,
-                                music = if (settings.musicTile) {
-                                    MusicUi(nowPlaying, musicAccess, app.nowPlaying::previous, app.nowPlaying::playPause, app.nowPlaying::next)
-                                } else null,
+                                music = widgetCtx.music,
                             )
                         }
                     }

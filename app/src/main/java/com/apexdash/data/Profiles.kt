@@ -1,11 +1,11 @@
 package com.apexdash.data
 
 /**
- * A page of the DRIVE tab. The DRIVE, G-FORCE and METRICS screens are built-in profiles; the
- * profile editor (a later version) adds custom ones to the same list. Profiles are referred to
- * by stable string ids, so the saved order and selection keep working as new kinds arrive.
+ * A page of the DRIVE tab. DRIVE, G-FORCE and METRICS are built-in profiles; TRACK DAY and CRUISE
+ * (by default) are custom ones the user lays out. Profiles are referred to by stable string ids,
+ * so the saved order and selection keep working as profiles are renamed or added.
  */
-data class DriveProfile(val id: String, val name: String, val summary: String)
+data class DriveProfile(val id: String, val name: String, val summary: String, val custom: Boolean = false)
 
 object DriveProfiles {
     const val DRIVE = "drive"
@@ -18,16 +18,18 @@ object DriveProfiles {
         DriveProfile(METRICS, "METRICS", "Pedal meters, steering dial"),
     )
 
-    val defaultOrder: List<String> = builtIn.map { it.id }
+    val defaultOrder: List<String> = builtIn.map { it.id } + CustomLayouts.defaults().map { it.id }
 
     /**
-     * The profiles in the user's order. Ids that no longer exist are skipped, and any profile
-     * missing from the saved order is added at the end, so a profile can never be lost.
+     * Built-in and custom profiles in the user's order. Ids that no longer exist are skipped, and
+     * any profile missing from the saved order is added at the end, so a profile can never be lost
+     * (an order saved before custom profiles existed gains them at the end).
      */
-    fun all(order: List<String>): List<DriveProfile> {
-        val known = builtIn.associateBy { it.id }
+    fun all(order: List<String>, custom: List<CustomProfile> = CustomLayouts.defaults()): List<DriveProfile> {
+        val everything = builtIn + custom.map { DriveProfile(it.id, it.name, "Your own layout", custom = true) }
+        val known = everything.associateBy { it.id }
         val ordered = order.distinct().mapNotNull { known[it] }
-        return ordered + builtIn.filter { p -> ordered.none { it.id == p.id } }
+        return ordered + everything.filter { p -> ordered.none { it.id == p.id } }
     }
 
     /** The selected profile's position, or 0 (the first profile) if it isn't in the list. */

@@ -139,7 +139,7 @@ private fun BigReadout(label: String, value: Double, side: String?, sideColor: C
 }
 
 @Composable
-private fun TotalTile(total: Double, gi: GInfo, modifier: Modifier) {
+internal fun TotalTile(total: Double, gi: GInfo, modifier: Modifier) {
     val p = LocalPalette.current
     val share = gi.shareOfMax(total)
     Tile(modifier, label = "TOTAL", labelRight = share?.let { "${(it * 100).roundToInt()}% OF MAX" }, labelRightColor = p.textDim) {
@@ -160,7 +160,7 @@ private fun TotalTile(total: Double, gi: GInfo, modifier: Modifier) {
 
 /** How much of this drive's best total G is in use right now. */
 @Composable
-private fun ShareBar(share: Double, modifier: Modifier) {
+internal fun ShareBar(share: Double, modifier: Modifier) {
     val p = LocalPalette.current
     Canvas(modifier) {
         val r = CornerRadius(size.height / 2)
@@ -170,7 +170,7 @@ private fun ShareBar(share: Double, modifier: Modifier) {
 }
 
 @Composable
-private fun MaxTile(peak: PeakG, onReset: () -> Unit, modifier: Modifier) {
+internal fun MaxTile(peak: PeakG, onReset: () -> Unit, modifier: Modifier) {
     val p = LocalPalette.current
     Tile(modifier, label = "MAX THIS DRIVE", labelRight = "RESET", onLabelRight = onReset) {
         Spacer(Modifier.weight(1f))
@@ -195,7 +195,7 @@ private fun MaxCell(label: String, value: Double, color: Color, modifier: Modifi
 }
 
 @Composable
-private fun CornerTile(c: CornerEvent?, units: UnitSystem, modifier: Modifier) {
+internal fun CornerTile(c: CornerEvent?, units: UnitSystem, modifier: Modifier) {
     val p = LocalPalette.current
     Tile(modifier, label = "LAST CORNER", labelRight = c?.let { if (it.right) "RIGHT" else "LEFT" }, labelRightColor = p.amber) {
         Spacer(Modifier.weight(1f))
@@ -214,7 +214,7 @@ private fun CornerTile(c: CornerEvent?, units: UnitSystem, modifier: Modifier) {
 }
 
 @Composable
-private fun BrakeTile(b: BrakeEvent?, units: UnitSystem, modifier: Modifier) {
+internal fun BrakeTile(b: BrakeEvent?, units: UnitSystem, modifier: Modifier) {
     val p = LocalPalette.current
     Tile(modifier, label = "LAST BRAKING") {
         Spacer(Modifier.weight(1f))
@@ -237,7 +237,7 @@ private fun BrakeTile(b: BrakeEvent?, units: UnitSystem, modifier: Modifier) {
 
 /** Two lanes: lateral (right turns up) and longitudinal (accelerating up in green, braking down in red). */
 @Composable
-private fun GGraph(trace: GTrace, clock: StateFlow<Long>, modifier: Modifier) {
+internal fun GGraph(trace: GTrace, clock: StateFlow<Long>, modifier: Modifier) {
     val p = LocalPalette.current
     val now by clock.collectAsStateWithLifecycle()
     val laneGapDp = 8.u

@@ -2,33 +2,105 @@ package com.apexdash.data
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** DRIVE profile order, stepping and the settings that carry them. */
+/** DRIVE profile order and stepping, the custom-profile grid, and the settings that carry them. */
 class ProfilesTest {
 
     private fun ids(order: List<String>) = DriveProfiles.all(order).map { it.id }
+    private val five = listOf("drive", "g-force", "metrics", "custom-1", "custom-2")
 
-    @Test fun defaultOrderIsDriveGForceMetrics() {
-        assertEquals(listOf("drive", "g-force", "metrics"), ids(DriveProfiles.defaultOrder))
+    @Test fun defaultOrderIsTheThreeBuiltInsThenTheTwoCustoms() {
+        assertEquals(five, ids(DriveProfiles.defaultOrder))
+        assertEquals(listOf(false, false, false, true, true), DriveProfiles.all(DriveProfiles.defaultOrder).map { it.custom })
     }
 
     @Test fun savedOrderIsKeptAndNothingIsLost() {
-        // A custom order, an id that no longer exists, a duplicate, and one profile missing.
-        assertEquals(listOf("metrics", "drive", "g-force"), ids(listOf("metrics", "gone", "drive", "metrics")))
-        assertEquals(listOf("drive", "g-force", "metrics"), ids(emptyList()))
+        // A custom order, an id that no longer exists, a duplicate, and profiles missing.
+        assertEquals(listOf("metrics", "drive", "g-force", "custom-1", "custom-2"), ids(listOf("metrics", "gone", "drive", "metrics")))
+        assertEquals(five, ids(emptyList()))
+        // An order saved by 1.4 (before custom profiles) gains them at the end.
+        assertEquals(five, ids(listOf("drive", "g-force", "metrics")))
+    }
+
+    @Test fun customProfilesUseTheirOwnNames() {
+        val renamed = listOf(CustomLayouts.track().copy(name = "CANYON"), CustomLayouts.cruise())
+        assertEquals("CANYON", DriveProfiles.all(DriveProfiles.defaultOrder, renamed)[3].name)
     }
 
     @Test fun steppingWrapsRoundBothWays() {
         val all = DriveProfiles.all(DriveProfiles.defaultOrder)
         assertEquals("g-force", DriveProfiles.step(all, "drive", 1))
-        assertEquals("metrics", DriveProfiles.step(all, "g-force", 1))
-        assertEquals("drive", DriveProfiles.step(all, "metrics", 1))
-        assertEquals("metrics", DriveProfiles.step(all, "drive", -1))
-        assertEquals("drive", DriveProfiles.step(all, "g-force", -1))
+        assertEquals("custom-1", DriveProfiles.step(all, "metrics", 1))
+        assertEquals("drive", DriveProfiles.step(all, "custom-2", 1))
+        assertEquals("custom-2", DriveProfiles.step(all, "drive", -1))
         // An unknown selection counts as the first profile.
         assertEquals("g-force", DriveProfiles.step(all, "nope", 1))
         assertEquals(0, DriveProfiles.indexOf(all, "nope"))
+    }
+
+    @Test fun readyMadeLayoutsAreValidAndFillTheirPages() {
+        for (p in CustomLayouts.defaults()) {
+            assertTrue(p.name, WidgetGrid.isValid(p.widgets))
+            assertEquals(p.name, WidgetGrid.COLS * WidgetGrid.ROWS, p.widgets.sumOf { it.w * it.h })
+        }
+    }
+
+    private fun w(id: Int, type: WidgetType, c: Int, r: Int, ww: Int, hh: Int) = PlacedWidget(id, type, c, r, ww, hh)
+
+    @Test fun movingIntoSpaceSnapsAndStaysOnTheGrid() {
+        val layout = listOf(w(1, WidgetType.TRIP, 0, 0, 2, 2), w(2, WidgetType.PEAK_G, 6, 0, 2, 2))
+        assertEquals(WidgetGrid.Drop.Move(w(1, WidgetType.TRIP, 3, 2, 2, 2)), WidgetGrid.planMove(layout, 1, 3, 2))
+        // Dragged past the edge: it sticks to the edge.
+        assertEquals(WidgetGrid.Drop.Move(w(1, WidgetType.TRIP, 10, 4, 2, 2)), WidgetGrid.planMove(layout, 1, 15, 9))
+    }
+
+    @Test fun droppingOnAnotherWidgetSwapsThemWhenBothFit() {
+        val layout = listOf(w(1, WidgetType.TRIP, 0, 0, 2, 2), w(2, WidgetType.PEAK_G, 6, 0, 2, 2))
+        val drop = WidgetGrid.planMove(layout, 1, 5, 1)
+        assertEquals(WidgetGrid.Drop.Swap(w(1, WidgetType.TRIP, 6, 0, 2, 2), w(2, WidgetType.PEAK_G, 0, 0, 2, 2)), drop)
+        assertTrue(WidgetGrid.isValid(WidgetGrid.apply(layout, drop)))
+        // A big widget can't swap into a small one's corner if it would cover a third widget.
+        val tight = listOf(w(1, WidgetType.SPEED, 0, 0, 4, 3), w(2, WidgetType.TRIP, 8, 0, 2, 2), w(3, WidgetType.PEAK_G, 10, 0, 2, 2))
+        assertEquals(WidgetGrid.Drop.Blocked, WidgetGrid.planMove(tight, 1, 8, 0))
+    }
+
+    @Test fun resizingRespectsMinimumsEdgesAndNeighbours() {
+        val layout = listOf(w(1, WidgetType.SPEED, 0, 0, 4, 3), w(2, WidgetType.TRIP, 6, 0, 2, 2))
+        assertEquals(w(1, WidgetType.SPEED, 0, 0, 6, 3), WidgetGrid.planResize(layout, 1, 6, 3))
+        // Into the neighbour: stops at the nearest size that fits.
+        assertEquals(w(1, WidgetType.SPEED, 0, 0, 6, 4), WidgetGrid.planResize(layout, 1, 8, 4))
+        // Below its minimum (2 x 2 for speed): held at the minimum.
+        assertEquals(w(1, WidgetType.SPEED, 0, 0, 2, 2), WidgetGrid.planResize(layout, 1, 1, 1))
+        // No change: nothing to do.
+        assertNull(WidgetGrid.planResize(layout, 1, 4, 3))
+    }
+
+    @Test fun addingFindsTheFirstSpaceAndShrinksToFit() {
+        val track = CustomLayouts.track().widgets
+        assertNull("TRACK DAY starts full", WidgetGrid.planAdd(track, WidgetType.TRIP))
+        val roomy = WidgetGrid.remove(track, 5) // the last-corner widget, 3 x 3 at column 9, row 3
+        assertNull("a G graph needs at least 4 x 2", WidgetGrid.planAdd(roomy, WidgetType.G_GRAPH))
+        val trip = WidgetGrid.planAdd(roomy, WidgetType.TRIP)!!
+        assertEquals(listOf(9, 3, 2, 2), listOf(trip.col, trip.row, trip.w, trip.h))
+        assertEquals(5, trip.id)
+        assertTrue(WidgetGrid.isValid(roomy + trip))
+    }
+
+    @Test fun damagedSavesAreRepairedAndMissingProfilesRestored() {
+        val broken = CustomProfile("custom-1", "  my page with a very long name ", listOf(
+            w(1, WidgetType.SPEED, 0, 0, 4, 3),
+            w(2, WidgetType.TRIP, 2, 1, 2, 2),   // overlaps speed: dropped
+            w(3, WidgetType.PEAK_G, 11, 5, 2, 2), // off the grid: dropped
+            w(4, WidgetType.G_BALL, 4, 0, 2, 2),  // under its minimum: dropped
+        ))
+        val fixed = CustomLayouts.withDefaults(listOf(broken))
+        assertEquals(listOf("custom-1", "custom-2"), fixed.map { it.id })
+        assertEquals(listOf(1), fixed[0].widgets.map { it.id })
+        assertEquals("MY PAGE WITH A", fixed[0].name)
+        assertEquals(CustomLayouts.cruise(), fixed[1])
     }
 
     @Test fun settingsFromOlderVersionsStillLoad() {
@@ -38,9 +110,10 @@ class ProfilesTest {
         assertEquals(DriveProfiles.DRIVE, old.profile)
         assertEquals(DriveProfiles.defaultOrder, old.profileOrder)
         assertEquals(true, old.profileSwipe)
+        assertEquals(CustomLayouts.defaults(), old.customProfiles)
         assertEquals(SkinId.RETRO, old.skin)
-        val round = json.decodeFromString(AppSettings.serializer(), json.encodeToString(AppSettings.serializer(), old.copy(profile = "metrics", profileSwipe = false)))
-        assertEquals("metrics", round.profile)
-        assertEquals(false, round.profileSwipe)
+        val edited = old.copy(profile = "custom-2", customProfiles = listOf(CustomLayouts.track().copy(name = "CANYON"), CustomLayouts.cruise()))
+        val round = json.decodeFromString(AppSettings.serializer(), json.encodeToString(AppSettings.serializer(), edited))
+        assertEquals(edited, round)
     }
 }

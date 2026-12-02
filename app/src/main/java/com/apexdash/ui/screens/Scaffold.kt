@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -72,12 +73,14 @@ fun DashScaffold(
     onTabHold: ((Tab) -> Unit)? = null,
     driveDots: Pair<Int, Int>? = null,
     overlay: @Composable () -> Unit = {},
+    /** Replaces the tabs (and status) with other controls, e.g. the editing toolbar. */
+    railContent: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val p = LocalPalette.current
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Row(Modifier.fillMaxSize()) {
-            Rail(tab, onTab, onTabHold, driveDots, state, clock)
+            Rail(tab, onTab, onTabHold, driveDots, state, clock, railContent)
             Box(Modifier.weight(1f).fillMaxHeight().padding(top = 12.u, bottom = 12.u, end = 12.u)) { content() }
         }
         AnimatedVisibility(
@@ -107,24 +110,37 @@ fun DashScaffold(
 }
 
 @Composable
-private fun Rail(tab: Tab, onTab: (Tab) -> Unit, onTabHold: ((Tab) -> Unit)?, driveDots: Pair<Int, Int>?, state: DashState, clock: StateFlow<Long>) {
+private fun Rail(
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    onTabHold: ((Tab) -> Unit)?,
+    driveDots: Pair<Int, Int>?,
+    state: DashState,
+    clock: StateFlow<Long>,
+    railContent: (@Composable ColumnScope.() -> Unit)?,
+) {
     Column(
         Modifier.width(132.u).fillMaxHeight().padding(start = 12.u, end = 10.u, top = 14.u, bottom = 14.u),
     ) {
         Wordmark()
         VSpace(22f)
-        Tab.entries.forEach { t ->
-            RailButton(
-                t.label, t == tab,
-                dots = driveDots.takeIf { t == Tab.DRIVE },
-                onClick = { onTab(t) },
-                onLongClick = onTabHold?.let { hold -> { hold(t) } },
-            )
-            VSpace(8f)
-        }
-        Spacer(Modifier.weight(1f))
-        StatusBlock(state, clock)
+        if (railContent != null) railContent() else RailTabs(tab, onTab, onTabHold, driveDots, state, clock)
     }
+}
+
+@Composable
+private fun ColumnScope.RailTabs(tab: Tab, onTab: (Tab) -> Unit, onTabHold: ((Tab) -> Unit)?, driveDots: Pair<Int, Int>?, state: DashState, clock: StateFlow<Long>) {
+    Tab.entries.forEach { t ->
+        RailButton(
+            t.label, t == tab,
+            dots = driveDots.takeIf { t == Tab.DRIVE },
+            onClick = { onTab(t) },
+            onLongClick = onTabHold?.let { hold -> { hold(t) } },
+        )
+        VSpace(8f)
+    }
+    Spacer(Modifier.weight(1f))
+    StatusBlock(state, clock)
 }
 
 @Composable

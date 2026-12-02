@@ -46,8 +46,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import com.apexdash.data.CustomProfile
 import com.apexdash.data.DriveProfile
 import com.apexdash.data.DriveProfiles
+import com.apexdash.data.PlacedWidget
+import com.apexdash.data.WidgetGrid
+import com.apexdash.data.WidgetType
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.HSpace
 import com.apexdash.ui.components.Label
@@ -169,11 +173,20 @@ fun ProfileFlash(trigger: Int, name: String, count: Int, index: Int, forceVisibl
 private const val FLASH_MS = 900L
 
 /**
- * Holding DRIVE opens this beside the rail: every profile with a sketch of its layout. Tap one to
- * jump to it; tap anywhere else (or Back) to close.
+ * Holding DRIVE opens this beside the rail: every profile with a sketch of its layout (custom
+ * profiles drawn from their actual widgets, with an EDIT button). Tap one to jump to it; tap
+ * anywhere else (or Back) to close.
  */
 @Composable
-fun ProfileMenu(profiles: List<DriveProfile>, currentId: String, swipe: Boolean, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun ProfileMenu(
+    profiles: List<DriveProfile>,
+    currentId: String,
+    swipe: Boolean,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+    custom: List<CustomProfile> = emptyList(),
+    onEdit: (String) -> Unit = {},
+) {
     val p = LocalPalette.current
     val current = DriveProfiles.indexOf(profiles, currentId)
     Box(
@@ -184,8 +197,8 @@ fun ProfileMenu(profiles: List<DriveProfile>, currentId: String, swipe: Boolean,
     ) {
         Column(
             Modifier
-                .padding(start = 138.u, top = 70.u)
-                .width(500.u)
+                .padding(start = 138.u, top = 64.u)
+                .width(560.u)
                 .panel(borderColor = p.accent)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(horizontal = 14.u, vertical = 14.u),
@@ -197,7 +210,8 @@ fun ProfileMenu(profiles: List<DriveProfile>, currentId: String, swipe: Boolean,
             VSpace(10f)
             profiles.forEachIndexed { i, profile ->
                 if (i > 0) VSpace(8f)
-                ProfileRow(profile, i == current) { onPick(profile.id) }
+                val layout = custom.firstOrNull { it.id == profile.id }?.widgets
+                ProfileRow(profile, i == current, layout, if (profile.custom) ({ onEdit(profile.id) }) else null) { onPick(profile.id) }
             }
             VSpace(12f)
             DText(
@@ -209,29 +223,70 @@ fun ProfileMenu(profiles: List<DriveProfile>, currentId: String, swipe: Boolean,
 }
 
 @Composable
-private fun ProfileRow(profile: DriveProfile, selected: Boolean, onClick: () -> Unit) {
+private fun ProfileRow(profile: DriveProfile, selected: Boolean, layout: List<PlacedWidget>?, onEdit: (() -> Unit)?, onClick: () -> Unit) {
     val p = LocalPalette.current
     val shape = controlShape()
     Row(
         Modifier
             .fillMaxWidth()
-            .height(88.u)
+            .height(80.u)
             .clip(shape)
             .background(if (selected) p.tileHi else Color.Transparent)
             .border(if (selected) 2.u else 1.u, if (selected) p.accent else p.tileBorder, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.u),
+            .padding(start = 14.u, end = 10.u),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val sketch = if (selected) p.accent else p.label
-        Canvas(Modifier.width(104.u).height(60.u)) { profileSketch(profile.id, sketch, p) }
+        Canvas(Modifier.width(96.u).height(56.u)) {
+            if (layout != null) layoutSketch(layout, sketch, p) else profileSketch(profile.id, sketch, p)
+        }
         HSpace(16f)
         Column(Modifier.weight(1f)) {
-            DText(profile.name, 28f, color = if (selected) p.text else p.textDim, weight = FontWeight.Bold, tracking = 0.06f)
-            VSpace(5f)
-            DText(profile.summary, 17f, color = p.textDim, weight = FontWeight.Medium)
+            DText(profile.name, 26f, color = if (selected) p.text else p.textDim, weight = FontWeight.Bold, tracking = 0.06f)
+            VSpace(4f)
+            DText(profile.summary, 16f, color = p.textDim, weight = FontWeight.Medium)
         }
-        if (selected) Label("SHOWING", color = p.accent, size = 14f)
+        if (selected) {
+            Label("SHOWING", color = p.accent, size = 14f)
+            HSpace(10f)
+        }
+        if (onEdit != null) {
+            Box(
+                Modifier
+                    .height(52.u)
+                    .clip(shape)
+                    .background(p.tileHi)
+                    .border(1.u, p.accent, shape)
+                    .clickable(onClick = onEdit)
+                    .padding(horizontal = 16.u),
+                contentAlignment = Alignment.Center,
+            ) { DText("EDIT", 19f, color = p.accent, weight = FontWeight.Bold, tracking = 0.08f) }
+        }
+    }
+}
+
+/** A thumbnail of a custom layout: each widget as a box, the G ball as a circle, speed as a block. */
+private fun DrawScope.layoutSketch(widgets: List<PlacedWidget>, ink: Color, p: Palette) {
+    val cw = size.width / WidgetGrid.COLS
+    val ch = size.height / WidgetGrid.ROWS
+    val inset = size.height / 40f
+    val outline = p.label.copy(alpha = 0.55f)
+    val r = CornerRadius(size.height / 24f)
+    for (w in widgets) {
+        val x = w.col * cw + inset
+        val y = w.row * ch + inset
+        val ww = w.w * cw - 2 * inset
+        val hh = w.h * ch - 2 * inset
+        when (w.type) {
+            WidgetType.LED_BAR -> drawRoundRect(ink.copy(alpha = 0.8f), Offset(x, y + hh * 0.3f), Size(ww, hh * 0.4f), r)
+            else -> drawRoundRect(outline, Offset(x, y), Size(ww, hh), r, style = Stroke(inset * 1.5f))
+        }
+        when (w.type) {
+            WidgetType.G_BALL -> drawCircle(ink, minOf(ww, hh) * 0.36f, Offset(x + ww / 2, y + hh / 2), style = Stroke(inset * 2f))
+            WidgetType.SPEED -> drawRoundRect(ink, Offset(x + ww * 0.28f, y + hh * 0.3f), Size(ww * 0.44f, hh * 0.4f), r)
+            else -> Unit
+        }
     }
 }
 
