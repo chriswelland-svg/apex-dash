@@ -48,8 +48,37 @@ a screen of its own:
   the page slides the way you went and the name flashes up for 0.9 s. The last profile is saved and
   reopened at start-up. Back steps out of a profile to the first one before leaving the app.
 
-Profiles are stable string ids in a saved order (`AppSettings.profile`, `profileOrder`), so the
-coming profile editor can add custom layouts to the same list, menu and gestures.
+Profiles are stable string ids in a saved order (`AppSettings.profile`, `profileOrder`). Custom
+profiles (1.5) join the same list, menu and gestures.
+
+**Custom profiles** (1.5): two pages the user lays out, TRACK DAY and CRUISE to start with (each
+can be renamed and reset to its starting layout).
+
+- **The grid:** 12 × 6 cells over the dash, 10-unit gaps like every other screen. Each widget is a
+  cell rectangle (`PlacedWidget`: column, row, width, height). All editing goes through pure
+  functions in `WidgetGrid` (`planMove`, `planResize`, `planAdd`), so every change is checked before
+  it happens: nothing can overlap, hang off the edge or shrink below its widget's minimum. A save
+  that somehow breaks those rules is repaired on load (`CustomLayouts.sanitize`).
+- **Moving:** drag a widget and it follows the finger, slightly lifted. The cell it would land on is
+  outlined orange, or red if it can't. A drop past the edge sticks to the edge. Dropped on another
+  widget, the two swap when each fits the other's place (the swap partner's new spot is outlined
+  dashed); otherwise it goes back.
+- **Resizing:** the selected widget has an orange grip in its bottom-right corner. The widget
+  redraws at each new size as you pull. A neighbour in the way stops it at the nearest size that
+  fits.
+- **Widgets:** 23, made from the built-in screens' own tiles so a custom page matches them exactly.
+  Number widgets size their digits to the slot (as tall as it allows unless they'd run out of
+  width, sized for their widest value so they don't jump). Richer tiles (pedal meters, steering,
+  G graph, music, heading, max G) scale as a whole from their natural size. The G ball takes the
+  largest circle that fits, and adds rings and the point cloud when big.
+- **Editing:** hold a custom page for about 0.8 s (longer than a normal long press, and only while
+  the finger stays still), or tap EDIT in the DRIVE menu. Widgets keep showing live data while you
+  edit. The rail becomes the toolbar (+ ADD, UNDO up to 40 steps, NAME, RESET, DONE), so the page
+  stays exactly the size it is when driving. The widget picker shows every widget as a live
+  miniature, laid out at its usual size then shrunk. A new widget goes in the first space that
+  fits at its usual size, or the largest smaller size that does.
+- **Safety:** editing opens only below about 7 mph (demo mode excepted) and closes itself if the
+  car moves off. Swiping between profiles is off while editing.
 
 **Skins** (Setup): every screen is drawn from one palette + typeface + panel style, so a skin
 changes the whole dash at once.
@@ -198,8 +227,5 @@ app/src/test/  engine tests against simulator ground truth + Paparazzi screensho
 
 1. Native Bluetooth GPS: NMEA over SPP (Garmin GLO 2, XGPS160, Qstarz) and RaceBox Mini BLE (25 Hz + IMU).
 2. Optional live engine data from an OBD-II BLE dongle (boost, RPM, coolant, throttle, gear) shown as extra tiles. Needs a splitter while the Accessport is plugged in. (Accessport logs can already be added after a drive.)
-3. **Profile editor** (next): your own Drive profiles built from ready-made layouts (one big
-   gauge, split, hero plus two, dash-style, grid) and a library of tiles (speed, G ball, G
-   readouts, maxima, last corner and braking, G graph, pedal meters, steering, heading, music, trip
-   stats, lap delta), each tile sizing itself to its slot. Reorder and hide profiles too.
+3. Reorder and hide profiles, more than two custom profiles.
 4. Track rename, compare against the all-time best lap from an earlier session, auto-launch when the head unit wakes, a floating G meter over Maps.

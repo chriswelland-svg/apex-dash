@@ -5,6 +5,8 @@ every drive. Works from GPS alone, so nothing connects to the car's ECU and your
 stays plugged in.
 
 <p>
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_customEditing.png" width="49%" alt="Editing a custom profile">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetLibrary.png" width="49%" alt="The widget picker">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_gForce.png" width="49%" alt="G-FORCE screen, Motorsport skin">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveRetro.png" width="49%" alt="Drive screen, Retro skin with segment digits">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_profileMenu.png" width="49%" alt="Holding DRIVE: the profile menu">
@@ -13,9 +15,22 @@ stays plugged in.
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
 
-**Download:** `Apex-1.4.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
-(1.8 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
+**Download:** `Apex-1.5.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+(1.9 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 1.5**
+- **Two custom profiles:** TRACK DAY and CRUISE join Drive, G-Force and Metrics, so DRIVE now has
+  five dots. Each starts from a ready-made layout that you can make your own:
+  - **Hold anywhere on a custom page** (or tap EDIT next to it in the DRIVE menu) to edit it. The
+    rail turns into the editing toolbar: + ADD, UNDO, NAME, RESET, DONE.
+  - **Drag a widget** to move it. It snaps to a 12 × 6 grid, and the spot it'll land on lights up
+    orange (red if it won't fit). Drop it on another widget to swap the two.
+  - **Tap a widget**, then pull its orange corner to resize it, or tap its red cross to remove it.
+  - **+ ADD** opens the widget picker: 23 widgets, from speed and the G ball to pedal meters, the
+    steering dial, the lap timer with live delta and now playing, each shown live.
+  - Editing only works while you're stopped, and closes by itself if you drive off. Changes save as
+    you go.
 
 **New in 1.4**
 - **One DRIVE tab with profiles:** G-FORCE and METRICS are now profiles inside DRIVE, so the rail
@@ -95,7 +110,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.4.0.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.5.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -165,10 +180,11 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 51 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 58 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
-alignment, records, voice callout wording and Drive profiles) and the 53 screen renders (every
-screen, all four skins, night mode, track mode, the start-up sweep, the profile menu and 1024x600).
+alignment, records, voice callout wording, Drive profiles and the custom-profile grid) and the 59
+screen renders (every screen, all four skins, night mode, track mode, the start-up sweep, the
+profile menu, custom profiles and their editor, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully
 on (the engine tests and the app build are unaffected). GitHub runs everything, renders included,
 for every pull request and every push to `main`: download the screens from the run's

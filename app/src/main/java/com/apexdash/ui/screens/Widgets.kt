@@ -205,6 +205,9 @@ fun WidgetMiniature(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
     }
 }
 
+/** Room left under a number for a stacked unit line, for the first sizing pass. */
+private const val STACKED_UNIT_SPACE = 40f
+
 /**
  * The size (design units, before the skin's correction) that makes [sample] fill [wU] x [hU]:
  * as tall as the space allows, unless it would run out of width first.
@@ -225,7 +228,9 @@ private fun fitNumber(sample: String, unit: String?, wU: Float, hU: Float): Floa
 
 /**
  * A panel with one big number that sizes itself to the panel: [fitAs] is the widest value it
- * should leave room for (so the digits don't jump size as the value changes).
+ * should leave room for (so the digits don't jump size as the value changes). With [stackUnit],
+ * the unit moves under the number whenever that lets the digits be bigger (tall panels), the way
+ * the Drive page shows MPH.
  */
 @Composable
 private fun ValueTile(
@@ -239,6 +244,7 @@ private fun ValueTile(
     sub: String? = null,
     fitAs: String = value,
     center: Boolean = false,
+    stackUnit: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
 ) {
     val p = LocalPalette.current
@@ -248,13 +254,25 @@ private fun ValueTile(
             val wU = maxWidth.value / d.scale
             val hU = maxHeight.value / d.scale
             val reserved = (if (sub != null) 30f else 0f) + (if (footer != null) 24f else 0f)
-            val size = fitNumber(if (fitAs.length >= value.length) fitAs else value, unit, wU, hU - reserved)
+            val sample = if (fitAs.length >= value.length) fitAs else value
+            val beside = fitNumber(sample, unit, wU, hU - reserved)
+            val stackedRaw = fitNumber(sample, null, wU, hU - reserved - STACKED_UNIT_SPACE)
+            val stackedUnit = (stackedRaw * 0.1f).coerceIn(18f, 30f)
+            val stacked = fitNumber(sample, null, wU, hU - reserved - stackedUnit - 14f)
+            val below = stackUnit && unit != null && stacked > beside * 1.08f
+            val size = if (below) stacked else beside
             Column(horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
-                Row(verticalAlignment = Alignment.Bottom) {
+                if (below) {
                     Numeric(value, size, color = valueColor)
-                    if (unit != null) {
-                        HSpace(max(4f, size * 0.05f))
-                        DText(unit, max(14f, size * 0.24f), Modifier.padding(bottom = (size * 0.08f).u), p.label, FontWeight.SemiBold, tracking = 0.08f)
+                    VSpace(10f)
+                    DText(unit!!, stackedUnit, color = p.label, weight = FontWeight.SemiBold, tracking = 0.4f)
+                } else {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Numeric(value, size, color = valueColor)
+                        if (unit != null) {
+                            HSpace(max(4f, size * 0.05f))
+                            DText(unit, max(14f, size * 0.24f), Modifier.padding(bottom = (size * 0.08f).u), p.label, FontWeight.SemiBold, tracking = 0.08f)
+                        }
                     }
                 }
                 if (sub != null) {
@@ -284,7 +302,7 @@ private fun SpeedWidget(ctx: WidgetContext, modifier: Modifier) {
     ValueTile(
         "SPEED", if (noFix) "—" else value.toString(), Fmt.speedUnit(ctx.units), modifier,
         valueColor = if (noFix) p.faint else p.text, labelRight = if (s.demo) "DEMO" else null, labelRightColor = p.blue,
-        fitAs = "188", center = true,
+        fitAs = "188", center = true, stackUnit = true,
     )
 }
 
@@ -363,6 +381,6 @@ private fun LedWidget(ctx: WidgetContext, modifier: Modifier) {
         val d = LocalDims.current
         val wU = maxWidth.value / d.scale
         val hU = maxHeight.value / d.scale
-        LedBar(level, Modifier.fillMaxWidth().height((hU * 0.42f).coerceIn(14f, 48f).u), segments = (wU / 34f).roundToInt().coerceIn(8, 32))
+        LedBar(level, Modifier.fillMaxWidth().height((hU * 0.3f).coerceIn(14f, 32f).u), segments = (wU / 34f).roundToInt().coerceIn(8, 32))
     }
 }

@@ -128,12 +128,19 @@ class ScreenshotTest {
     // ---------------------------------------------------------------- 1.5: custom profiles
 
     /** A custom profile, optionally in edit mode (with [selected] picked) or with the widget picker open. */
-    private fun customShot(skin: Skin, id: String, editing: Boolean = false, selected: Int? = null, library: Boolean = false) {
+    private fun customShot(
+        skin: Skin,
+        id: String,
+        editing: Boolean = false,
+        selected: Int? = null,
+        library: Boolean = false,
+        change: (com.apexdash.data.CustomProfile) -> com.apexdash.data.CustomProfile = { it },
+    ) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
         val clock = MutableStateFlow(e.lastFix!!.elapsedMs + 400)
         val ctx = WidgetContext(s, UnitSystem.IMPERIAL, true, clock, music(), LedMode.G_LOAD, 67.0) {}
-        val profile = CustomLayouts.default(id)!!
+        val profile = change(CustomLayouts.default(id)!!)
         val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
             { EditRail(profile.name, canUndo = true, onAdd = {}, onUndo = {}, onRename = {}, onReset = {}, onDone = {}) }
         }
@@ -148,7 +155,10 @@ class ScreenshotTest {
     @Test fun customTrack() = customShot(Skins.Motorsport, CustomLayouts.TRACK)
     @Test fun customTrackRetro() = customShot(Skins.Retro, CustomLayouts.TRACK)
     @Test fun customCruiseGt() = customShot(Skins.Gt, CustomLayouts.CRUISE)
-    @Test fun customEditing() = customShot(Skins.Motorsport, CustomLayouts.TRACK, editing = true, selected = 4)
+    /** Editing with the last-corner widget removed, so the grid shows in the free space. */
+    @Test fun customEditing() = customShot(Skins.Motorsport, CustomLayouts.TRACK, editing = true, selected = 4) { p ->
+        p.copy(widgets = p.widgets.filter { it.id != 5 })
+    }
     @Test fun customEditingRally() = customShot(Skins.Rally, CustomLayouts.CRUISE, editing = true, selected = 2)
     @Test fun widgetLibrary() = customShot(Skins.Motorsport, CustomLayouts.TRACK, editing = true, library = true)
 

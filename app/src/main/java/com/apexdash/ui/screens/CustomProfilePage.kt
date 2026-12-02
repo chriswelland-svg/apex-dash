@@ -141,9 +141,18 @@ fun CustomProfilePage(
         val d = drag
 
         if (editing) {
+            // The grid shows only in free cells (and where a lifted widget came from), marking
+            // where things can go without cluttering the widgets themselves.
+            val occupied = BooleanArray(WidgetGrid.COLS * WidgetGrid.ROWS)
+            for (w in widgets) {
+                if (d != null && d.mode == DragMode.MOVE && d.id == w.id) continue
+                val shown = if (d != null && d.mode == DragMode.RESIZE && d.id == w.id) d.resized ?: w else w
+                for (r in shown.row until shown.bottom) for (c in shown.col until shown.right) occupied[r * WidgetGrid.COLS + c] = true
+            }
             Canvas(Modifier.fillMaxSize()) {
                 val corner = CornerRadius(cornerDp.toPx())
                 for (r in 0 until WidgetGrid.ROWS) for (c in 0 until WidgetGrid.COLS) {
+                    if (occupied[r * WidgetGrid.COLS + c]) continue
                     val cell = geo.cell(c, r)
                     drawRoundRect(p.faint.copy(alpha = 0.55f), cell.topLeft, cell.size, corner)
                 }
