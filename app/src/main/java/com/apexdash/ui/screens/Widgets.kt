@@ -1,0 +1,386 @@
+package com.apexdash.ui.screens
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.apexdash.core.Fmt
+import com.apexdash.core.UnitSystem
+import com.apexdash.core.engine.DashState
+import com.apexdash.core.engine.GpsStatus
+import com.apexdash.core.model.GSource
+import com.apexdash.data.LedMode
+import com.apexdash.data.WidgetGrid
+import com.apexdash.data.WidgetType
+import com.apexdash.ui.components.DText
+import com.apexdash.ui.components.GCircle
+import com.apexdash.ui.components.HSpace
+import com.apexdash.ui.components.Label
+import com.apexdash.ui.components.LedBar
+import com.apexdash.ui.components.Numeric
+import com.apexdash.ui.components.Tile
+import com.apexdash.ui.components.VSpace
+import com.apexdash.ui.components.loadFraction
+import com.apexdash.ui.theme.Dims
+import com.apexdash.ui.theme.LocalDims
+import com.apexdash.ui.theme.LocalIgnition
+import com.apexdash.ui.theme.LocalPalette
+import com.apexdash.ui.theme.u
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Everything a widget can draw from. */
+class WidgetContext(
+    val state: DashState,
+    val units: UnitSystem,
+    val hold: Boolean,
+    val clock: StateFlow<Long>,
+    val music: MusicUi?,
+    val ledMode: LedMode,
+    val ledMaxSpeedMps: Double,
+    val onResetG: () -> Unit,
+)
+
+/** The DRIVE tab's content area on the 1280 x 720 design canvas, and the gap between grid cells. */
+const val GRID_W = 1136f
+const val GRID_H = 696f
+const val GRID_GAP = 10f
+
+/** A widget's size in design units when it's [cols] x [rows] cells (on the standard canvas). */
+fun cellsWide(cols: Int): Float = cols * (GRID_W - GRID_GAP * (WidgetGrid.COLS - 1)) / WidgetGrid.COLS + (cols - 1) * GRID_GAP
+fun cellsTall(rows: Int): Float = rows * (GRID_H - GRID_GAP * (WidgetGrid.ROWS - 1)) / WidgetGrid.ROWS + (rows - 1) * GRID_GAP
+
+/**
+ * One widget, filling [modifier]'s box at whatever size it's been given. Numbers grow and shrink
+ * to fill their panel; the richer tiles from the built-in screens scale as a whole.
+ */
+@Composable
+fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
+    val p = LocalPalette.current
+    val s = ctx.state
+    val gi = s.gInfo
+    val units = ctx.units
+    val hold = ctx.hold
+    when (type) {
+        WidgetType.SPEED -> SpeedWidget(ctx, modifier)
+        WidgetType.G_BALL -> GBallWidget(s, modifier)
+        WidgetType.LATERAL_G -> {
+            val lat = if (hold) gi.holdLat else gi.lat
+            ValueTile("LATERAL", Fmt.g(abs(lat)), "G", modifier, labelRight = side(lat), labelRightColor = p.amber, fitAs = "0.00")
+        }
+        WidgetType.LONG_G -> {
+            val lon = if (hold) gi.holdLon else gi.lon
+            val (word, color) = when {
+                lon < -0.05 -> "BRAKING" to p.red
+                lon > 0.05 -> "ACCEL" to p.green
+                else -> null to p.text
+            }
+            ValueTile("BRAKE / ACCEL", Fmt.g(abs(lon)), "G", modifier, valueColor = color, labelRight = word, labelRightColor = color, fitAs = "0.00")
+        }
+        WidgetType.TOTAL_G -> {
+            val total = if (hold) gi.holdTotal else gi.total
+            val share = gi.shareOfMax(total)
+            ValueTile(
+                "TOTAL", Fmt.g(total), "G", modifier, labelRight = share?.let { "${(it * 100).roundToInt()}% OF MAX" },
+                labelRightColor = p.textDim, fitAs = "0.00",
+                footer = { ShareBar(share ?: 0.0, Modifier.fillMaxWidth().height(8.u)) },
+            )
+        }
+        WidgetType.MAX_G -> Scaled(330f, 150f, modifier) { MaxTile(gi.peak, ctx.onResetG, Modifier.fillMaxSize()) }
+        WidgetType.LAST_CORNER -> {
+            val c = gi.lastCorner
+            ValueTile(
+                "LAST CORNER", c?.let { Fmt.g(it.peakG) } ?: "—", "G", modifier,
+                labelRight = c?.let { if (it.right) "RIGHT" else "LEFT" }, labelRightColor = p.amber, fitAs = "0.00",
+                sub = c?.let { "MIN ${Fmt.speed(it.minSpeedMps, units)} ${Fmt.speedUnit(units)}" } ?: "AFTER A CORNER",
+            )
+        }
+        WidgetType.LAST_BRAKE -> {
+            val b = gi.lastBrake
+            ValueTile(
+                "LAST BRAKING", b?.let { Fmt.g(it.peakG) } ?: "—", "G", modifier, valueColor = if (b != null) p.red else p.text, fitAs = "0.00",
+                sub = b?.let { "${Fmt.speed(it.fromSpeedMps, units)} TO ${Fmt.speed(it.toSpeedMps, units)} ${Fmt.speedUnit(units)}" } ?: "AFTER BRAKING",
+            )
+        }
+        WidgetType.G_GRAPH -> Scaled(420f, 190f, modifier) { GGraph(gi.trace, ctx.clock, Modifier.fillMaxSize()) }
+        WidgetType.ACCEL_METER, WidgetType.BRAKE_METER -> {
+            val lon = gi.lon
+            val shown = if (hold) gi.holdLon else gi.lon
+            Scaled(172f, 520f, modifier) {
+                if (type == WidgetType.ACCEL_METER) {
+                    PedalTile(
+                        "ACCEL", live = lon.coerceAtLeast(0.0), shown = shown.coerceAtLeast(0.0), peak = gi.peak.accel,
+                        scale = 0.6, color = p.green, ticks = listOf(0f to "0", 1 / 3f to ".2", 2 / 3f to ".4", 1f to ".6"), modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    PedalTile(
+                        "BRAKING", live = (-lon).coerceAtLeast(0.0), shown = (-shown).coerceAtLeast(0.0), peak = gi.peak.brake,
+                        scale = 1.2, color = p.red, ticks = listOf(0f to "0", 1 / 3f to ".4", 2 / 3f to ".8", 1f to "1.2"), modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        WidgetType.STEERING -> Scaled(440f, 540f, modifier) { TurnTile(gi.lat, s.speedMps, units, Modifier.fillMaxSize()) }
+        WidgetType.LATERAL_BAR -> Scaled(238f, 250f, modifier) { LateralBarTile(gi, hold, Modifier.fillMaxSize()) }
+        WidgetType.HEADING -> Scaled(290f, 300f, modifier) { HeadingTile(s, Modifier.fillMaxSize()) }
+        WidgetType.LAP -> LapWidget(ctx, modifier)
+        WidgetType.MUSIC -> {
+            val m = ctx.music
+            if (m != null) {
+                Scaled(290f, 280f, modifier) { MusicTile(m, Modifier.fillMaxSize()) }
+            } else {
+                Tile(modifier, label = "NOW PLAYING") {
+                    VSpace(8f)
+                    DText("Music is hidden in Setup > Music on Drive screen.", 18f, color = p.textDim, weight = FontWeight.Medium, maxLines = 3)
+                }
+            }
+        }
+        WidgetType.TRIP -> ValueTile("TRIP", Fmt.distance(s.trip.distanceM, units), Fmt.distanceUnit(units), modifier, fitAs = "188.8")
+        WidgetType.DRIVE_TIME -> ValueTile("DRIVE TIME", Fmt.duration(s.trip.durationMs), null, modifier, fitAs = "0:00:00")
+        WidgetType.AVG_SPEED -> ValueTile("AVERAGE", Fmt.speed(s.trip.avgMovingMps, units).toString(), Fmt.speedUnit(units), modifier, fitAs = "188")
+        WidgetType.MAX_SPEED -> ValueTile("TOP SPEED", Fmt.speed(s.trip.maxSpeedMps, units).toString(), Fmt.speedUnit(units), modifier, fitAs = "188")
+        WidgetType.PEAK_G -> ValueTile("PEAK G", Fmt.g(s.peak.combined), null, modifier, valueColor = p.accent, fitAs = "0.00")
+        WidgetType.ALTITUDE -> ValueTile("ALTITUDE", s.altitudeM?.let { Fmt.altitude(it, units).toString() } ?: "—", Fmt.altitudeUnit(units), modifier, fitAs = "8888")
+        WidgetType.LED_BAR -> LedWidget(ctx, modifier)
+    }
+}
+
+private fun side(lat: Double): String? = when {
+    lat > 0.05 -> "RIGHT"
+    lat < -0.05 -> "LEFT"
+    else -> null
+}
+
+/**
+ * [content] designed for about [natW] x [natH] design units, drawn at the slot's size: the panel
+ * fills the slot while its text, padding and gauges grow or shrink together.
+ */
+@Composable
+fun Scaled(natW: Float, natH: Float, modifier: Modifier, content: @Composable () -> Unit) {
+    BoxWithConstraints(modifier) {
+        val d = LocalDims.current
+        val k = min(maxWidth.value / d.scale / natW, maxHeight.value / d.scale / natH).coerceIn(0.5f, 2.2f)
+        CompositionLocalProvider(LocalDims provides Dims(d.scale * k, LocalDensity.current.fontScale)) { content() }
+    }
+}
+
+/**
+ * A miniature of a widget at its usual size, for the widget picker: laid out full size, then
+ * drawn shrunk to fit [modifier]'s box, so it looks exactly as it will on the dash.
+ */
+@Composable
+fun WidgetMiniature(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
+    BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+        val d = LocalDims.current
+        val natW = cellsWide(type.defW)
+        val natH = cellsTall(type.defH)
+        val k = min(maxWidth.value / d.scale / natW, maxHeight.value / d.scale / natH)
+        Box(Modifier.requiredSize(natW.u, natH.u).graphicsLayer { scaleX = k; scaleY = k }) {
+            DashWidget(type, ctx, Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** Room left under a number for a stacked unit line, for the first sizing pass. */
+private const val STACKED_UNIT_SPACE = 40f
+
+/**
+ * The size (design units, before the skin's correction) that makes [sample] fill [wU] x [hU]:
+ * as tall as the space allows, unless it would run out of width first.
+ */
+private fun fitNumber(sample: String, unit: String?, wU: Float, hU: Float): Float {
+    var ems = 0f
+    for (ch in sample) ems += when {
+        ch.isDigit() -> 0.54f
+        ch == '.' || ch == ':' -> 0.27f
+        ch == ' ' -> 0.25f
+        else -> 0.62f
+    }
+    if (unit != null) ems += 0.08f + unit.length * 0.15f
+    val byWidth = wU * 0.92f / ems.coerceAtLeast(0.5f)
+    val byHeight = hU * 0.9f
+    return min(byWidth, byHeight).coerceIn(18f, 420f)
+}
+
+/**
+ * A panel with one big number that sizes itself to the panel: [fitAs] is the widest value it
+ * should leave room for (so the digits don't jump size as the value changes). With [stackUnit],
+ * the unit moves under the number whenever that lets the digits be bigger (tall panels), the way
+ * the Drive page shows MPH.
+ */
+@Composable
+private fun ValueTile(
+    label: String,
+    value: String,
+    unit: String?,
+    modifier: Modifier,
+    valueColor: Color = LocalPalette.current.text,
+    labelRight: String? = null,
+    labelRightColor: Color? = null,
+    sub: String? = null,
+    fitAs: String = value,
+    center: Boolean = false,
+    stackUnit: Boolean = false,
+    footer: (@Composable () -> Unit)? = null,
+) {
+    val p = LocalPalette.current
+    Tile(modifier, label = label, labelRight = labelRight, labelRightColor = labelRightColor) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
+            val d = LocalDims.current
+            val wU = maxWidth.value / d.scale
+            val hU = maxHeight.value / d.scale
+            val reserved = (if (sub != null) 30f else 0f) + (if (footer != null) 24f else 0f)
+            val sample = if (fitAs.length >= value.length) fitAs else value
+            val beside = fitNumber(sample, unit, wU, hU - reserved)
+            val stackedRaw = fitNumber(sample, null, wU, hU - reserved - STACKED_UNIT_SPACE)
+            val stackedUnit = (stackedRaw * 0.1f).coerceIn(18f, 30f)
+            val stacked = fitNumber(sample, null, wU, hU - reserved - stackedUnit - 14f)
+            val below = stackUnit && unit != null && stacked > beside * 1.08f
+            val size = if (below) stacked else beside
+            Column(horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
+                if (below) {
+                    Numeric(value, size, color = valueColor)
+                    VSpace(10f)
+                    DText(unit!!, stackedUnit, color = p.label, weight = FontWeight.SemiBold, tracking = 0.4f)
+                } else {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Numeric(value, size, color = valueColor)
+                        if (unit != null) {
+                            HSpace(max(4f, size * 0.05f))
+                            DText(unit, max(14f, size * 0.24f), Modifier.padding(bottom = (size * 0.08f).u), p.label, FontWeight.SemiBold, tracking = 0.08f)
+                        }
+                    }
+                }
+                if (sub != null) {
+                    VSpace(8f)
+                    DText(sub, 18f, color = p.textDim, weight = FontWeight.SemiBold, tracking = 0.04f)
+                }
+                if (footer != null) {
+                    VSpace(12f)
+                    footer()
+                }
+            }
+        }
+    }
+}
+
+/** Speed: counts smoothly between 1 Hz fixes and joins in the start-up sweep, like the Drive page. */
+@Composable
+private fun SpeedWidget(ctx: WidgetContext, modifier: Modifier) {
+    val p = LocalPalette.current
+    val s = ctx.state
+    val target = Fmt.speed(s.speedMps, ctx.units)
+    val slow = s.gps.hz in 0.1..3.0
+    val shown by animateFloatAsState(target.toFloat(), tween(if (slow) 900 else 120, easing = LinearEasing), label = "speedWidget")
+    val ign = LocalIgnition.current.level
+    val value = max(shown, ign * if (ctx.units == UnitSystem.IMPERIAL) 160f else 260f).roundToInt()
+    val noFix = s.gps.status != GpsStatus.FIX && !s.demo && ign <= 0f
+    ValueTile(
+        "SPEED", if (noFix) "—" else value.toString(), Fmt.speedUnit(ctx.units), modifier,
+        valueColor = if (noFix) p.faint else p.text, labelRight = if (s.demo) "DEMO" else null, labelRightColor = p.blue,
+        fitAs = "188", center = true, stackUnit = true,
+    )
+}
+
+/** The friction circle, as big as the panel allows (with rings and the point cloud when it's big). */
+@Composable
+private fun GBallWidget(s: DashState, modifier: Modifier) {
+    Tile(modifier, label = "G-FORCE", labelRight = if (s.gSource == GSource.IMU) "SENSOR" else "GPS") {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.u), contentAlignment = Alignment.Center) {
+            val d = LocalDims.current
+            val side = if (maxWidth < maxHeight) maxWidth else maxHeight
+            GCircle(
+                s.g, s.gTrail, s.gInfo, Modifier.size(side),
+                smoothMs = if (s.gSource == GSource.IMU) 90 else 700,
+                detailed = side.value / d.scale >= 330f,
+            )
+        }
+    }
+}
+
+/** The running lap, the live delta against your best and the best lap, when a track is loaded. */
+@Composable
+private fun LapWidget(ctx: WidgetContext, modifier: Modifier) {
+    val p = LocalPalette.current
+    val lap = ctx.state.lap
+    val now by ctx.clock.collectAsStateWithLifecycle()
+    Tile(
+        modifier,
+        label = lap?.let { if (it.lapStartMs == null) "OUT LAP" else "LAP ${it.lapNumber}" } ?: "LAP TIMER",
+        labelRight = lap?.trackName ?: "NO TRACK",
+        labelRightColor = p.textDim,
+    ) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+            val d = LocalDims.current
+            val wU = maxWidth.value / d.scale
+            val hU = maxHeight.value / d.scale
+            if (lap == null) {
+                DText("Set a start/finish line on the TRACK tab and your laps are timed here.", 19f, color = p.textDim, weight = FontWeight.Medium, maxLines = 3)
+            } else {
+                val clockSize = fitNumber("0:00.0", null, wU * 0.56f, hU - 26f)
+                val deltaSize = fitNumber("+0.00", null, wU * 0.38f, hU * 0.7f)
+                val delta = lap.deltaMs
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Numeric(lap.lapStartMs?.let { Fmt.lapClock(now - it) } ?: "—", clockSize)
+                        VSpace(6f)
+                        DText("BEST ${lap.bestLapMs?.let { Fmt.lapTime(it) } ?: "—"}", 18f, color = p.purple, weight = FontWeight.SemiBold, tracking = 0.04f)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Label("DELTA", size = 14f)
+                        VSpace(4f)
+                        Numeric(
+                            delta?.let { Fmt.delta(it) } ?: "—", deltaSize,
+                            color = when {
+                                delta == null -> p.label
+                                delta <= 0 -> p.green
+                                else -> p.red
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The shift-light strip: as many LEDs as the width suits, standing half the slot's height. */
+@Composable
+private fun LedWidget(ctx: WidgetContext, modifier: Modifier) {
+    val s = ctx.state
+    val level = when (ctx.ledMode) {
+        LedMode.G_LOAD -> s.g.loadFraction(1.0)
+        LedMode.SPEED -> (s.speedMps / ctx.ledMaxSpeedMps).toFloat()
+        LedMode.OFF -> 0f
+    }
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val d = LocalDims.current
+        val wU = maxWidth.value / d.scale
+        val hU = maxHeight.value / d.scale
+        LedBar(level, Modifier.fillMaxWidth().height((hU * 0.3f).coerceIn(14f, 32f).u), segments = (wU / 34f).roundToInt().coerceIn(8, 32))
+    }
+}

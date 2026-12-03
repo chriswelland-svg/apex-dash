@@ -145,7 +145,7 @@ fun SetupScreen(
                         DashButton("RESET", actions.recalibrateImu, height = 58f)
                     }
                 }
-                Setting("DRIVE PROFILES", "Tap DRIVE to step through Drive, G-Force and Metrics, or hold it for the list. Swiping the dash can flip them too.",
+                Setting("DRIVE PROFILES", "Tap DRIVE to step through your profiles, hold it for the list. Hold a custom page to edit it. Swipe flips them too.",
                     listOf("SWIPE ON", "SWIPE OFF"), if (settings.profileSwipe) 0 else 1, Modifier.weight(1f)) { i ->
                     actions.update { it.copy(profileSwipe = i == 0) }
                 }

@@ -199,7 +199,7 @@ private fun SpeedTile(state: DashState, units: UnitSystem, onRequestPermission: 
 }
 
 @Composable
-private fun HeadingTile(state: DashState, modifier: Modifier, altitude: String? = null) {
+internal fun HeadingTile(state: DashState, modifier: Modifier, altitude: String? = null) {
     val p = LocalPalette.current
     val h = state.headingDeg
     Tile(modifier, label = "HEADING", labelRight = altitude) {
@@ -216,7 +216,7 @@ private fun HeadingTile(state: DashState, modifier: Modifier, altitude: String? 
 
 /** What's playing, with big previous / play-pause / next buttons styled in the skin. */
 @Composable
-private fun MusicTile(m: MusicUi, modifier: Modifier) {
+internal fun MusicTile(m: MusicUi, modifier: Modifier) {
     val p = LocalPalette.current
     val now = m.now
     Tile(modifier, label = "NOW PLAYING", labelRight = now?.app?.uppercase()) {

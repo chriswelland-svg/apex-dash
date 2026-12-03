@@ -72,37 +72,44 @@ fun DrivingScreen(state: DashState, units: UnitSystem, hold: Boolean) {
                         }
                     }
                 }
-                val lat = gi.lat
-                Tile(
-                    Modifier.weight(0.8f).fillMaxWidth(),
-                    label = "LATERAL G",
-                    labelRight = when {
-                        lat > 0.05 -> "RIGHT"
-                        lat < -0.05 -> "LEFT"
-                        else -> null
-                    },
-                    labelRightColor = p.amber,
-                ) {
-                    Spacer(Modifier.weight(1f))
-                    Numeric(Fmt.g(abs(if (hold) gi.holdLat else lat)), 64f)
-                    VSpace(12f)
-                    CentreBar(lat.toFloat(), p.amber, Modifier.fillMaxWidth().height(14.u))
-                    VSpace(6f)
-                    Row(Modifier.fillMaxWidth()) {
-                        Label("1 G L", size = 14f)
-                        Spacer(Modifier.weight(1f))
-                        Label("0", size = 14f)
-                        Spacer(Modifier.weight(1f))
-                        Label("R 1 G", size = 14f)
-                    }
-                }
+                LateralBarTile(gi, hold, Modifier.weight(0.8f).fillMaxWidth())
             }
         }
     }
 }
 
+/** Lateral G as a number and a centre-zero bar that fills towards the side the car is turning. */
 @Composable
-private fun PedalTile(
+internal fun LateralBarTile(gi: com.apexdash.core.gforce.GInfo, hold: Boolean, modifier: Modifier) {
+    val p = LocalPalette.current
+    val lat = gi.lat
+    Tile(
+        modifier,
+        label = "LATERAL G",
+        labelRight = when {
+            lat > 0.05 -> "RIGHT"
+            lat < -0.05 -> "LEFT"
+            else -> null
+        },
+        labelRightColor = p.amber,
+    ) {
+        Spacer(Modifier.weight(1f))
+        Numeric(Fmt.g(abs(if (hold) gi.holdLat else lat)), 64f)
+        VSpace(12f)
+        CentreBar(lat.toFloat(), p.amber, Modifier.fillMaxWidth().height(14.u))
+        VSpace(6f)
+        Row(Modifier.fillMaxWidth()) {
+            Label("1 G L", size = 14f)
+            Spacer(Modifier.weight(1f))
+            Label("0", size = 14f)
+            Spacer(Modifier.weight(1f))
+            Label("R 1 G", size = 14f)
+        }
+    }
+}
+
+@Composable
+internal fun PedalTile(
     label: String,
     live: Double,
     shown: Double,
@@ -134,7 +141,7 @@ private fun PedalTile(
 }
 
 @Composable
-private fun TurnTile(latG: Double, speedMps: Double, units: UnitSystem, modifier: Modifier) {
+internal fun TurnTile(latG: Double, speedMps: Double, units: UnitSystem, modifier: Modifier) {
     val p = LocalPalette.current
     val rate = Turning.rateDegS(latG, speedMps)
     val radius = Turning.radiusM(latG, speedMps)

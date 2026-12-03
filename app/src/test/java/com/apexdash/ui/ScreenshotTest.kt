@@ -41,8 +41,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.apexdash.core.analysis.DriveSummary
 import com.apexdash.core.analysis.Records
 import com.apexdash.service.NowPlaying
+import androidx.compose.foundation.layout.ColumnScope
+import com.apexdash.data.CustomLayouts
 import com.apexdash.data.DriveProfiles
+import com.apexdash.ui.screens.CustomProfilePage
+import com.apexdash.ui.screens.EditRail
 import com.apexdash.ui.screens.MusicUi
+import com.apexdash.ui.screens.WidgetContext
+import com.apexdash.ui.screens.WidgetLibrary
 import com.apexdash.ui.screens.ProfileFlash
 import com.apexdash.ui.screens.ProfileMenu
 import com.apexdash.ui.screens.ReplayView
@@ -103,18 +109,58 @@ class ScreenshotTest {
         ignition: Ignition = Ignition.OFF,
         profileIndex: Int = 0,
         overlay: @Composable () -> Unit = {},
+        railContent: (@Composable ColumnScope.() -> Unit)? = null,
         content: @Composable () -> Unit,
     ) {
         ApexTheme(night = night, skin = skin, trackMode = tab == Tab.TRACK) {
             CompositionLocalProvider(LocalIgnition provides ignition) {
                 DashScaffold(
                     tab = tab, onTab = {}, state = state, clock = MutableStateFlow(clockMs), banner = banner, message = null,
-                    driveDots = if (tab == Tab.DRIVE) DriveProfiles.builtIn.size to profileIndex else null,
-                    overlay = overlay, content = content,
+                    driveDots = if (tab == Tab.DRIVE) allProfiles.size to profileIndex else null,
+                    overlay = overlay, railContent = railContent, content = content,
                 )
             }
         }
     }
+
+    private val allProfiles = DriveProfiles.all(DriveProfiles.defaultOrder)
+
+    // ---------------------------------------------------------------- 1.5: custom profiles
+
+    /** A custom profile, optionally in edit mode (with [selected] picked) or with the widget picker open. */
+    private fun customShot(
+        skin: Skin,
+        id: String,
+        editing: Boolean = false,
+        selected: Int? = null,
+        library: Boolean = false,
+        change: (com.apexdash.data.CustomProfile) -> com.apexdash.data.CustomProfile = { it },
+    ) {
+        val e = engineAt(midLapSeconds, withTrack = true)
+        val s = stateOf(e)
+        val clock = MutableStateFlow(e.lastFix!!.elapsedMs + 400)
+        val ctx = WidgetContext(s, UnitSystem.IMPERIAL, true, clock, music(), LedMode.G_LOAD, 67.0) {}
+        val profile = change(CustomLayouts.default(id)!!)
+        val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
+            { EditRail(profile.name, canUndo = true, onAdd = {}, onUndo = {}, onRename = {}, onReset = {}, onDone = {}) }
+        }
+        paparazzi.snapshot {
+            Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = DriveProfiles.indexOf(allProfiles, id), railContent = rail,
+                overlay = { if (library) WidgetLibrary(ctx, onPick = {}, onClose = {}) }) {
+                CustomProfilePage(profile, ctx, editing, selected, onSelect = {}, onLayout = {}, onHold = {})
+            }
+        }
+    }
+
+    @Test fun customTrack() = customShot(Skins.Motorsport, CustomLayouts.TRACK)
+    @Test fun customTrackRetro() = customShot(Skins.Retro, CustomLayouts.TRACK)
+    @Test fun customCruiseGt() = customShot(Skins.Gt, CustomLayouts.CRUISE)
+    /** Editing with the last-corner widget removed, so the grid shows in the free space. */
+    @Test fun customEditing() = customShot(Skins.Motorsport, CustomLayouts.TRACK, editing = true, selected = 4) { p ->
+        p.copy(widgets = p.widgets.filter { it.id != 5 })
+    }
+    @Test fun customEditingRally() = customShot(Skins.Rally, CustomLayouts.CRUISE, editing = true, selected = 2)
+    @Test fun widgetLibrary() = customShot(Skins.Motorsport, CustomLayouts.TRACK, editing = true, library = true)
 
     // ---------------------------------------------------------------- 1.4: drive profiles
 
@@ -122,10 +168,10 @@ class ScreenshotTest {
     private fun profileMenuShot(skin: Skin, current: String) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
-        val index = DriveProfiles.indexOf(DriveProfiles.builtIn, current)
+        val index = DriveProfiles.indexOf(allProfiles, current)
         paparazzi.snapshot {
             Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = index, overlay = {
-                ProfileMenu(DriveProfiles.builtIn, current, swipe = true, onPick = {}, onDismiss = {})
+                ProfileMenu(allProfiles, current, swipe = true, onPick = {}, onDismiss = {}, custom = CustomLayouts.defaults(), onEdit = {})
             }) {
                 when (current) {
                     DriveProfiles.G_FORCE -> GScreen(s, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), hold = true) {}
@@ -147,7 +193,7 @@ class ScreenshotTest {
             Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = 1) {
                 Box {
                     GScreen(s, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), hold = true) {}
-                    ProfileFlash(0, "G-FORCE", 3, 1, forceVisible = true)
+                    ProfileFlash(0, "G-FORCE", allProfiles.size, 1, forceVisible = true)
                 }
             }
         }
