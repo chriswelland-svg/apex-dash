@@ -12,6 +12,7 @@ import com.apexdash.core.aplog.ApOverlay
 import com.apexdash.core.engine.DashState
 import com.apexdash.core.engine.EngineEvent
 import com.apexdash.core.engine.GpsInfo
+import com.apexdash.core.engine.GpsLock
 import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.engine.MapModel
 import com.apexdash.core.engine.ReplayModel
@@ -87,6 +88,11 @@ class EngineHost(private val app: ApexApp) {
     val banner: StateFlow<Banner?> = _banner
     val message: StateFlow<String?> = _message
 
+    /** When the GPS last locked on (elapsed realtime, 0 = not yet): the dash sweeps again then. */
+    private val _gpsLocked = MutableStateFlow(0L)
+    val gpsLocked: StateFlow<Long> = _gpsLocked
+    private val gpsLock = GpsLock()
+
     private var applied: AppSettings? = null
     private var gpsStatus = GpsStatus.SEARCHING
     private var recorder: SessionStore.Recorder? = null
@@ -107,6 +113,7 @@ class EngineHost(private val app: ApexApp) {
     fun start() {
         if (running) return
         running = true
+        gpsLock.reset()
         val j = SupervisorJob()
         job = j
         scope = CoroutineScope(j + Dispatchers.Main.immediate)
@@ -208,6 +215,7 @@ class EngineHost(private val app: ApexApp) {
         gpsStatus = GpsStatus.FIX
         engine.onFix(fix)
         val f = engine.lastFix ?: return
+        if (!activeDemo) onGpsFix()
         if (recorder == null && engine.speedMps > START_SPEED_MPS) startSession(f)
         recorder?.write(f, engine.currentG, engine.gSource == GSource.IMU)
         if (engine.speedMps < 0.5) {
@@ -218,6 +226,14 @@ class EngineHost(private val app: ApexApp) {
         handleEvents()
         autoDetect(f)
         publish(force = true)
+    }
+
+    /** A real GPS fix. If it's the GPS locking on, say hello and let the dash sweep again. */
+    private fun onGpsFix() {
+        val now = SystemClock.elapsedRealtime()
+        if (!gpsLock.onFix(now)) return
+        _gpsLocked.value = now
+        if (settings.greeting) app.voice.say(Callouts.greeting(settings.greetName))
     }
 
     private fun onImu(sample: ImuSample) {
@@ -456,6 +472,11 @@ class EngineHost(private val app: ApexApp) {
     /** Setup's TEST button: a sample callout at the level the voice will really use. */
     fun testVoice() {
         app.voice.say("Apex voice check. Lap 1. 1 23.4. New best.")
+    }
+
+    /** Setup's greeting TEST button: what Apex says as the GPS locks on. */
+    fun testGreeting() {
+        app.voice.say(Callouts.greeting(settings.greetName))
     }
 
     fun recalibrateImu() {

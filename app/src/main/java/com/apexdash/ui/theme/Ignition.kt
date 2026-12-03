@@ -36,12 +36,18 @@ class Ignition(val level: Float, val phase: Float) {
 
 val LocalIgnition = compositionLocalOf { Ignition.OFF }
 
-/** Runs the sweep once when first composed (if [run]); afterwards it's [Ignition.OFF]. */
+/**
+ * Runs the sweep each time [trigger] goes up (0: not yet); between sweeps it's [Ignition.OFF].
+ * A trigger that comes mid-sweep lets that sweep carry on rather than starting it again.
+ */
 @Composable
-fun rememberIgnition(run: Boolean): Ignition {
-    val phase = remember { Animatable(if (run) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (phase.value < 1f) phase.animateTo(1f, tween(Ignition.DURATION_MS, easing = LinearEasing))
+fun rememberIgnition(trigger: Int): Ignition {
+    val phase = remember { Animatable(if (trigger > 0) 0f else 1f) }
+    LaunchedEffect(trigger) {
+        if (trigger <= 0) return@LaunchedEffect
+        if (phase.value >= 1f) phase.snapTo(0f)
+        val left = ((1f - phase.value) * Ignition.DURATION_MS).toInt()
+        phase.animateTo(1f, tween(left, easing = LinearEasing))
     }
     val p = phase.value
     return if (p >= 1f) Ignition.OFF else Ignition(Ignition.levelAt(p), p)

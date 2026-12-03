@@ -31,6 +31,7 @@ import com.apexdash.core.UnitSystem
 import com.apexdash.core.engine.DashState
 import com.apexdash.core.model.Track
 import com.apexdash.core.physics.ImuState
+import com.apexdash.core.voice.Callouts
 import com.apexdash.data.AppSettings
 import com.apexdash.data.LedMode
 import com.apexdash.data.NightMode
@@ -63,7 +64,11 @@ class SetupActions(
     val recalibrateImu: () -> Unit,
     val exit: () -> Unit,
     val testVoice: () -> Unit = {},
+    val testGreeting: () -> Unit = {},
 )
+
+/** The longest name the greeting takes. */
+private const val MAX_GREET_NAME = 20
 
 @Composable
 fun SetupScreen(
@@ -79,15 +84,17 @@ fun SetupScreen(
 ) {
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf<String?>(null) }
+    var naming by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.u)) {
             SkinPicker(settings.skin, night) { id -> actions.update { it.copy(skin = id) } }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("TRACK SCREEN COLORS", "Opening Track turns the dash red, like a race mode.", listOf("RED", "SKIN COLORS"),
                     if (settings.trackRed) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(trackRed = i == 0) } }
-                Setting("STARTUP SWEEP", "LEDs, needles and digits sweep up and back as Apex opens, like a cluster at ignition.", listOf("ON", "OFF"),
+                Setting("STARTUP SWEEP", "LEDs, needles and digits sweep up and back as Apex opens and as the GPS locks on.", listOf("ON", "OFF"),
                     if (settings.startupSweep) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(startupSweep = i == 0) } }
             }
+            GreetingSetting(settings, actions, onName = { naming = true }, modifier = Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 VoiceSetting(settings, actions, Modifier.weight(1f))
                 Setting("DRIVE PROFILES", "Tap DRIVE to step through your profiles, hold it for the list. Hold a custom page to edit it. Swipe flips them too.",
@@ -200,6 +207,20 @@ fun SetupScreen(
                 confirm = null
             }, onDismiss = { confirm = null })
         }
+        if (naming) {
+            RenameDialog(
+                settings.greetName,
+                onSave = { name ->
+                    actions.update { it.copy(greetName = name) }
+                    naming = false
+                },
+                onDismiss = { naming = false },
+                title = "Who should Apex greet?",
+                hint = "Your name as you'd like it said. Leave it empty for just \"Hello\".",
+                maxLength = MAX_GREET_NAME,
+                capitals = false,
+            )
+        }
     }
 }
 
@@ -255,6 +276,24 @@ private fun VoiceSetting(settings: AppSettings, actions: SetupActions, modifier:
         Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
             Segmented(listOf("OFF", "LAPS", "ALL"), settings.voice.ordinal, { i -> actions.update { it.copy(voice = VoiceMode.entries[i]) } }, Modifier.weight(1f))
             DashButton("TEST", actions.testVoice, height = 58f)
+        }
+    }
+}
+
+@Composable
+private fun GreetingSetting(settings: AppSettings, actions: SetupActions, onName: () -> Unit, modifier: Modifier) {
+    val p = LocalPalette.current
+    val hello = Callouts.greeting(settings.greetName).removeSuffix(".")
+    Tile(modifier.height(SETTING_H.u), label = "VOICE GREETING") {
+        VSpace(8f)
+        DText("Says \"$hello\" when the GPS locks on. NAME changes who it greets; TEST plays it.", 21f,
+            color = p.textDim, weight = FontWeight.Medium, maxLines = 2)
+        Spacer(Modifier.weight(1f))
+        VSpace(12f)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
+            Segmented(listOf("ON", "OFF"), if (settings.greeting) 0 else 1, { i -> actions.update { it.copy(greeting = i == 0) } }, Modifier.weight(1f))
+            DashButton("NAME", onName, height = 58f)
+            DashButton("TEST", actions.testGreeting, height = 58f)
         }
     }
 }

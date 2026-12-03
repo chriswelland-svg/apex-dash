@@ -14,6 +14,9 @@ import kotlin.math.abs
  */
 object Callouts {
 
+    /** Said as the GPS locks on: "Hello, Chris." Just "Hello." with no name. */
+    fun greeting(name: String): String = name.trim().let { if (it.isEmpty()) "Hello." else "Hello, $it." }
+
     fun lap(number: Int, timeMs: Long, valid: Boolean, allTimeBest: Boolean, sessionBest: Boolean, deltaMs: Long?): String {
         if (!valid) return "Lap $number, not timed."
         val tail = when {

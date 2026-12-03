@@ -495,14 +495,26 @@ private fun WidgetCard(type: WidgetType, ctx: WidgetContext, onClick: () -> Unit
     }
 }
 
-/** Naming a custom profile; the head unit's keyboard opens straight away. */
+/**
+ * Typing a short name: a custom profile's (in capitals, as it shows on the dash), or yours for the
+ * greeting (as typed, so the voice reads it as a name). The head unit's keyboard opens straight away.
+ */
 @Composable
-fun RenameDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+fun RenameDialog(
+    current: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = "Name this profile",
+    hint: String = "Up to ${CustomLayouts.MAX_NAME} letters. It shows in the DRIVE menu and as you switch to it.",
+    maxLength: Int = CustomLayouts.MAX_NAME,
+    capitals: Boolean = true,
+) {
     val p = LocalPalette.current
+    fun clean(s: String) = (if (capitals) s.uppercase() else s).take(maxLength)
     var text by remember { mutableStateOf(current) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val save = { onSave(text.trim().uppercase().take(CustomLayouts.MAX_NAME)) }
+    val save = { onSave(clean(text.trim())) }
     Box(
         Modifier
             .fillMaxSize()
@@ -511,18 +523,21 @@ fun RenameDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Uni
         contentAlignment = Alignment.TopCenter,
     ) {
         Tile(Modifier.padding(top = 70.u).width(640.u).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}, padH = 28f, padV = 24f) {
-            DText("Name this profile", 36f, color = p.text)
+            DText(title, 36f, color = p.text)
             VSpace(6f)
-            DText("Up to ${CustomLayouts.MAX_NAME} letters. It shows in the DRIVE menu and as you switch to it.", 19f, color = p.textDim, weight = FontWeight.Medium)
+            DText(hint, 19f, color = p.textDim, weight = FontWeight.Medium)
             VSpace(16f)
             val shape = controlShape()
             BasicTextField(
                 value = text,
-                onValueChange = { text = it.uppercase().take(CustomLayouts.MAX_NAME) },
+                onValueChange = { text = clean(it) },
                 singleLine = true,
                 textStyle = dashStyle(40f, p.text, FontWeight.Bold, tracking = 0.06f),
                 cursorBrush = SolidColor(p.accent),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = if (capitals) KeyboardCapitalization.Characters else KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Done,
+                ),
                 keyboardActions = KeyboardActions(onDone = { save() }),
                 modifier = Modifier
                     .fillMaxWidth()

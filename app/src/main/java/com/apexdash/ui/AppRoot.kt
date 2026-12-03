@@ -1,5 +1,6 @@
 package com.apexdash.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
@@ -50,6 +51,9 @@ import kotlinx.coroutines.withContext
 
 /** Custom profiles can only be edited below this speed (about 7 mph); editing closes above it. */
 private const val EDIT_MAX_SPEED_MPS = 3.0
+
+/** The ignition sweep only plays below this speed (about 4 mph), so it never hides a real reading. */
+private const val SWEEP_MAX_SPEED_MPS = 2.0
 
 @Composable
 fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
@@ -186,8 +190,16 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
         }
     }
 
-    // The ignition sweep plays as Apex opens, unless it's switched off or the car is already moving.
-    val ignition = rememberIgnition(remember { settings.startupSweep && state.speedMps < 2.0 })
+    // The ignition sweep plays as Apex opens and again as the GPS locks on, unless it's switched off
+    // or the car is moving.
+    val gpsLocked by host.gpsLocked.collectAsStateWithLifecycle()
+    var sweeps by remember { mutableIntStateOf(if (settings.startupSweep && state.speedMps < SWEEP_MAX_SPEED_MPS) 1 else 0) }
+    LaunchedEffect(gpsLocked) {
+        // Only a lock that has just happened, not one from while Apex was in the background.
+        val fresh = gpsLocked > 0L && SystemClock.elapsedRealtime() - gpsLocked < 3_000
+        if (fresh && settings.startupSweep && state.speedMps < SWEEP_MAX_SPEED_MPS) sweeps++
+    }
+    val ignition = rememberIgnition(sweeps)
 
     // Track mode: opening the Track screen turns the dash red (unless switched off in Setup).
     val trackMode = settings.trackRed && tab == Tab.TRACK
@@ -337,6 +349,7 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                                 recalibrateImu = host::recalibrateImu,
                                 exit = onExit,
                                 testVoice = host::testVoice,
+                                testGreeting = host::testGreeting,
                             ),
                             night = night,
                         )

@@ -105,10 +105,12 @@ colours keep their meaning (green gaining, red losing, purple best). Can be swit
 RETRO the teal numbers turn warm white, so it reads as a red VFD.
 
 **Start-up sweep**: as Apex opens (parked), everything runs to full scale and back over 1.8 s, like
-an instrument cluster at ignition. The LED strip and meters fill, the speed counts up to 160 mph,
-the G readouts to 1.50, the steering needle swings over and the G dot circles the dial. On
-RETRO every segment lights at the top of the sweep (the lamp test). Skipped if the car is already
-moving; can be switched off.
+an instrument cluster at ignition. It plays again when the GPS locks on: the first fix after Apex
+starts, or the first after the signal has been gone for 5 minutes (a garage, the head unit asleep),
+so a tunnel doesn't set it off. A lock that comes mid-sweep lets that sweep finish. The LED strip
+and meters fill, the speed counts up to 160 mph, the G readouts to 1.50, the steering needle swings
+over and the G dot circles the dial. On RETRO every segment lights at the top of the sweep (the lamp
+test). Skipped if the car is already moving; can be switched off.
 
 - **Drive**: huge speed; G circle with your grip shape, a 2-second tail and peak markers, and big
   G readouts with the direction spelled out (LEFT/RIGHT, BRAKING/ACCEL); heading with a sliding
@@ -163,7 +165,9 @@ moving; can be switched off.
 - **Voice**: Android text-to-speech on the navigation-guidance stream, asking other audio to duck
   while it talks. Lap times, new bests and deltas (LAPS), plus drag, braking and rolling times (ALL).
   The phrases are written for speech: "Lap 3. 1 23.4. Plus 0.42." The same quiet rules as the
-  pop-ups apply, so rolling times during a launch or on track aren't read out.
+  pop-ups apply, so rolling times during a launch or on track aren't read out. The greeting
+  ("Hello, Chris.") is spoken as the GPS locks on, at the same moment as the sweep. It has its own
+  switch and name in Setup, separate from the callouts.
 - **Accessport logs**: pick the datalog CSV with the system file picker. It's parsed by column
   name (any monitor layout), then lined up with the drive by matching its Vehicle Speed to GPS
   speed: every offset is scored (1 s steps, then 0.05 s) with a fitted speed scale, so a speed

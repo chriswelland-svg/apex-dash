@@ -42,8 +42,12 @@ data class AppSettings(
     /** G readouts hold their peak for a moment (easier to read) instead of showing live values. */
     val gHold: Boolean = true,
     val voice: VoiceMode = VoiceMode.ALL,
-    /** LEDs and needles sweep up and back when Apex opens, like a cluster at ignition. */
+    /** LEDs and needles sweep up and back when Apex opens and when the GPS locks on, like a cluster at ignition. */
     val startupSweep: Boolean = true,
+    /** The voice says hello as the GPS locks on. Separate from the lap and timer callouts. */
+    val greeting: Boolean = true,
+    /** Who the greeting is for: "Hello, Chris." Empty for just "Hello." */
+    val greetName: String = "Chris",
     /** The DRIVE tab's current profile (see [DriveProfiles]); reopened on the next start. */
     val profile: String = DriveProfiles.DRIVE,
     /** The order profiles are stepped through and listed in the hold menu. */

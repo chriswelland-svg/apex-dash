@@ -38,6 +38,12 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
     GPS SIGNAL (satellites, accuracy and update rate) and ODOMETER (distance over all your saved
     drives).
   - Every widget fits itself to the size you give it, from its smallest up to the whole page.
+- **Hello as the GPS locks on:** when the GPS finds you (just after you start the car, or after
+  it's been parked out of signal for over 5 minutes), the LEDs, needles and digits sweep up and
+  back again like they do as Apex opens, and the voice says "Hello, Chris". A short loss of signal,
+  like a tunnel, doesn't set it off. *Setup > Voice greeting* turns the voice on or off, changes the
+  name (**NAME**) and plays it (**TEST**). The sweep follows *Setup > Startup sweep* and is skipped
+  if the car is moving.
 - **Music is gone:** now playing is off the Drive screen, the widgets and Setup, and Apex no longer
   asks for notification access. ALTITUDE has its own panel on the Drive screen again. A NOW PLAYING
   widget on a custom page becomes a TRIP COMPUTER in the same spot, and CRUISE now starts with one.
@@ -203,9 +209,9 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 67 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 68 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
-alignment, records, voice callout wording, Drive profiles, the custom-profile grid and widget
+alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
 catalogue, sunrise and sunset, and climb) and the 73 screen renders (every screen, all four skins,
 night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
 every widget at its smallest, and 1024x600).

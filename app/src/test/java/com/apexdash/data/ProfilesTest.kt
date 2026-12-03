@@ -139,6 +139,9 @@ class ProfilesTest {
         assertEquals(true, old.profileSwipe)
         assertEquals(CustomLayouts.defaults(), old.customProfiles)
         assertEquals(SkinId.RETRO, old.skin)
+        // The 1.6 greeting starts on.
+        assertEquals(true, old.greeting)
+        assertEquals("Chris", old.greetName)
         val edited = old.copy(profile = "custom-2", customProfiles = listOf(CustomLayouts.track().copy(name = "CANYON"), CustomLayouts.cruise()))
         val round = json.decodeFromString(AppSettings.serializer(), json.encodeToString(AppSettings.serializer(), edited))
         assertEquals(edited, round)
