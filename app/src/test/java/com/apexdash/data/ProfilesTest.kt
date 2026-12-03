@@ -103,6 +103,33 @@ class ProfilesTest {
         assertEquals(CustomLayouts.cruise(), fixed[1])
     }
 
+    @Test fun everyWidgetHasSaneSizesAndOneTab() {
+        for (t in WidgetType.entries) {
+            assertTrue(t.name, t.minW in 1..t.defW && t.defW <= WidgetGrid.COLS)
+            assertTrue(t.name, t.minH in 1..t.defH && t.defH <= WidgetGrid.ROWS)
+        }
+        val tabs = WidgetCategory.entries.flatMap { WidgetType.offered(it) }
+        assertEquals(WidgetType.entries.filter { it.offered }, tabs.sortedBy { it.ordinal })
+        assertEquals(45, tabs.size)
+        assertEquals("titles are unique", tabs.size, tabs.map { it.title }.toSet().size)
+        assertTrue(WidgetType.MUSIC !in tabs)
+    }
+
+    @Test fun musicFromOlderVersionsBecomesATripComputer() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        // As saved by 1.5: the music switch, and CRUISE with its NOW PLAYING widget.
+        val saved = """{"musicTile":true,"customProfiles":[{"id":"custom-2","name":"CRUISE","widgets":[
+            {"id":1,"type":"SPEED","col":0,"row":0,"w":7,"h":6},
+            {"id":2,"type":"G_BALL","col":7,"row":0,"w":5,"h":3},
+            {"id":3,"type":"MUSIC","col":7,"row":3,"w":3,"h":3}]}]}"""
+        val s = json.decodeFromString(AppSettings.serializer(), saved)
+        val cruise = CustomLayouts.withDefaults(s.customProfiles).first { it.id == CustomLayouts.CRUISE }
+        // Same place and size, even at music's smallest (3 x 3).
+        assertEquals(w(3, WidgetType.TRIP_COMPUTER, 7, 3, 3, 3), cruise.widgets.last())
+        assertTrue(WidgetGrid.isValid(cruise.widgets))
+        assertEquals(WidgetType.TRIP_COMPUTER, CustomLayouts.cruise().widgets.last().type)
+    }
+
     @Test fun settingsFromOlderVersionsStillLoad() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         // As saved by 1.3: no profile fields yet.

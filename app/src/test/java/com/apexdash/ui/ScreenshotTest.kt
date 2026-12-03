@@ -36,18 +36,21 @@ import com.apexdash.ui.screens.TimersScreen
 import com.apexdash.ui.screens.TrackScreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import com.apexdash.core.analysis.DriveSummary
 import com.apexdash.core.analysis.Records
-import com.apexdash.service.NowPlaying
+import com.apexdash.core.analysis.GSpot
+import com.apexdash.core.gforce.GStats
 import androidx.compose.foundation.layout.ColumnScope
 import com.apexdash.data.CustomLayouts
+import com.apexdash.data.CustomProfile
+import com.apexdash.data.PlacedWidget
+import com.apexdash.data.WidgetCategory
+import com.apexdash.data.WidgetType
 import com.apexdash.data.DriveProfiles
 import com.apexdash.ui.screens.CustomProfilePage
 import com.apexdash.ui.screens.EditRail
-import com.apexdash.ui.screens.MusicUi
 import com.apexdash.ui.screens.WidgetContext
+import com.apexdash.ui.screens.Odometer
 import com.apexdash.ui.screens.WidgetLibrary
 import com.apexdash.ui.screens.ProfileFlash
 import com.apexdash.ui.screens.ProfileMenu
@@ -127,30 +130,67 @@ class ScreenshotTest {
 
     // ---------------------------------------------------------------- 1.5: custom profiles
 
-    /** A custom profile, optionally in edit mode (with [selected] picked) or with the widget picker open. */
+    /** Best-ever G from two earlier drives, so G RECORDS has dates and today's numbers to compare. */
+    private fun pastRecords(nowUtc: Long): Records {
+        val day = 86_400_000L
+        fun drive(id: String, daysAgo: Int, corner: Double, brake: Double, accel: Double): DriveSummary {
+            val t = nowUtc - daysAgo * day
+            return DriveSummary(id, t, demo = false, samples = 3000, envelope = List(GStats.BINS) { 0.7f }, peakCombined = maxOf(corner, brake),
+                corner = GSpot(corner, 0, t, 21.0, right = true), brake = GSpot(brake, 0, t, 27.0), accel = GSpot(accel, 0, t, 6.0))
+        }
+        return Records.of(listOf(drive("a", 41, 0.86, 0.97, 0.36), drive("b", 12, 0.93, 0.81, 0.44)))
+    }
+
+    /** Every drag-timer result of the drive so far, as the TIMERS tab and the timer widgets see them. */
+    private fun perfOf(e: TelemetryEngine): PerfBook {
+        var book = PerfBook()
+        e.sessionPerf.forEach { r ->
+            book = book.copy(best = book.best + (r.kind to r), last = book.last + (r.kind to r), history = listOf(r) + book.history)
+        }
+        return book
+    }
+
+    /**
+     * A custom page mid-lap, optionally in edit mode (with [selected] picked) or with the widget
+     * picker open on [library]'s tab.
+     */
+    private fun pageShot(
+        skin: Skin,
+        profile: CustomProfile,
+        editing: Boolean = false,
+        selected: Int? = null,
+        library: WidgetCategory? = null,
+        night: Boolean = false,
+        ignition: Ignition = Ignition.OFF,
+        units: UnitSystem = UnitSystem.IMPERIAL,
+    ) {
+        val e = engineAt(midLapSeconds, withTrack = true)
+        val s = stateOf(e)
+        val clock = MutableStateFlow(e.lastFix!!.elapsedMs + 400)
+        val ctx = WidgetContext(
+            s, units, true, clock, LedMode.G_LOAD, 67.0,
+            map = e.mapModel(), records = pastRecords(e.lastFix!!.utcMs), perf = perfOf(e), odometer = Odometer(6_552_300.0, 37),
+        ) {}
+        val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
+            { EditRail(profile.name, canUndo = true, onAdd = {}, onUndo = {}, onRename = {}, onReset = {}, onDone = {}) }
+        }
+        paparazzi.snapshot {
+            Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night, ignition = ignition,
+                profileIndex = DriveProfiles.indexOf(allProfiles, profile.id), railContent = rail,
+                overlay = { if (library != null) WidgetLibrary(ctx, onPick = {}, onClose = {}, initial = library) }) {
+                CustomProfilePage(profile, ctx, editing, selected, onSelect = {}, onLayout = {}, onHold = {})
+            }
+        }
+    }
+
     private fun customShot(
         skin: Skin,
         id: String,
         editing: Boolean = false,
         selected: Int? = null,
-        library: Boolean = false,
-        change: (com.apexdash.data.CustomProfile) -> com.apexdash.data.CustomProfile = { it },
-    ) {
-        val e = engineAt(midLapSeconds, withTrack = true)
-        val s = stateOf(e)
-        val clock = MutableStateFlow(e.lastFix!!.elapsedMs + 400)
-        val ctx = WidgetContext(s, UnitSystem.IMPERIAL, true, clock, music(), LedMode.G_LOAD, 67.0) {}
-        val profile = change(CustomLayouts.default(id)!!)
-        val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
-            { EditRail(profile.name, canUndo = true, onAdd = {}, onUndo = {}, onRename = {}, onReset = {}, onDone = {}) }
-        }
-        paparazzi.snapshot {
-            Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = DriveProfiles.indexOf(allProfiles, id), railContent = rail,
-                overlay = { if (library) WidgetLibrary(ctx, onPick = {}, onClose = {}) }) {
-                CustomProfilePage(profile, ctx, editing, selected, onSelect = {}, onLayout = {}, onHold = {})
-            }
-        }
-    }
+        library: WidgetCategory? = null,
+        change: (CustomProfile) -> CustomProfile = { it },
+    ) = pageShot(skin, change(CustomLayouts.default(id)!!), editing, selected, library)
 
     @Test fun customTrack() = customShot(Skins.Motorsport, CustomLayouts.TRACK)
     @Test fun customTrackRetro() = customShot(Skins.Retro, CustomLayouts.TRACK)
@@ -160,7 +200,94 @@ class ScreenshotTest {
         p.copy(widgets = p.widgets.filter { it.id != 5 })
     }
     @Test fun customEditingRally() = customShot(Skins.Rally, CustomLayouts.CRUISE, editing = true, selected = 2)
-    @Test fun widgetLibrary() = customShot(Skins.Motorsport, CustomLayouts.TRACK, editing = true, library = true)
+    @Test fun widgetLibrary() = customShot(Skins.Motorsport, CustomLayouts.TRACK, editing = true, library = WidgetCategory.G_FORCE)
+
+    // ---------------------------------------------------------------- 1.6: more widgets
+
+    /** A page of widgets for the renders, numbered in order; sizes default to each widget's smallest. */
+    private fun page(name: String, vararg widgets: PlacedWidget) =
+        CustomProfile(CustomLayouts.TRACK, name, widgets.mapIndexed { i, w -> w.copy(id = i + 1) })
+
+    private fun at(type: WidgetType, col: Int, row: Int, w: Int = type.minW, h: Int = type.minH) = PlacedWidget(0, type, col, row, w, h)
+
+    private val gPage = page(
+        "G-FORCE",
+        at(WidgetType.G_NEEDLE, 0, 0, 5, 4),
+        at(WidgetType.GRIP_USED, 5, 0, 4, 4),
+        at(WidgetType.DRIVING_STATE, 9, 0, 3, 4),
+        at(WidgetType.G_RECORDS, 0, 4, 6, 2),
+        at(WidgetType.CORNER_STATS, 6, 4, 6, 2),
+    )
+
+    private val trackPage = page(
+        "TRACK DAY",
+        at(WidgetType.TRACK_MAP, 0, 0, 4, 4),
+        at(WidgetType.DELTA_BAR, 4, 0, 5, 2),
+        at(WidgetType.IDEAL_LAP, 9, 0, 3, 2),
+        at(WidgetType.SECTORS, 4, 2, 5, 2),
+        at(WidgetType.LAP_LIST, 9, 2, 3, 4),
+        at(WidgetType.LAST_BEST, 0, 4, 4, 2),
+        at(WidgetType.LAP, 4, 4, 5, 2),
+    )
+
+    private val gaugesPage = page(
+        "GAUGES",
+        at(WidgetType.ANALOG_SPEEDO, 0, 0, 4, 4),
+        at(WidgetType.SPEED_ARC, 4, 0, 4, 3),
+        at(WidgetType.COMPASS_ROSE, 8, 0, 4, 3),
+        at(WidgetType.DRAG_TIMER, 4, 3, 4, 3),
+        at(WidgetType.PERSONAL_BESTS, 8, 3, 4, 3),
+        at(WidgetType.ROLLING_TIMES, 0, 4, 4, 2),
+    )
+
+    private val everydayPage = page(
+        "EVERYDAY",
+        at(WidgetType.CLOCK, 0, 0, 4, 2),
+        at(WidgetType.SUNSET, 4, 0, 4, 2),
+        at(WidgetType.ODOMETER, 8, 0, 4, 2),
+        at(WidgetType.CLIMB, 0, 2, 4, 2),
+        at(WidgetType.GPS_SIGNAL, 4, 2, 4, 2),
+        at(WidgetType.ALTITUDE, 8, 2, 4, 2),
+        at(WidgetType.TRIP_COMPUTER, 0, 4, 12, 2),
+    )
+
+    /** Every new widget at its smallest, across two pages, to catch anything that crowds. */
+    private val smallest = page(
+        "SMALLEST",
+        at(WidgetType.G_NEEDLE, 0, 0), at(WidgetType.G_RECORDS, 3, 0), at(WidgetType.CORNER_STATS, 6, 0), at(WidgetType.LAST_BEST, 9, 0),
+        at(WidgetType.TRACK_MAP, 0, 2), at(WidgetType.LAP_LIST, 3, 2),
+        at(WidgetType.GRIP_USED, 6, 2), at(WidgetType.IDEAL_LAP, 8, 2), at(WidgetType.COMPASS_ROSE, 10, 2),
+        at(WidgetType.DRIVING_STATE, 6, 4), at(WidgetType.CLOCK, 8, 4), at(WidgetType.SUNSET, 10, 4),
+        at(WidgetType.DELTA_BAR, 0, 5), at(WidgetType.SECTORS, 4, 5), at(WidgetType.ODOMETER, 8, 5), at(WidgetType.TRIP, 10, 5),
+    )
+
+    private val smallest2 = page(
+        "SMALLEST 2",
+        at(WidgetType.DRAG_TIMER, 0, 0), at(WidgetType.PERSONAL_BESTS, 3, 0), at(WidgetType.ROLLING_TIMES, 6, 0), at(WidgetType.TRIP_COMPUTER, 9, 0),
+        at(WidgetType.ANALOG_SPEEDO, 0, 2), at(WidgetType.SPEED_ARC, 3, 2),
+        at(WidgetType.CLIMB, 6, 2), at(WidgetType.GPS_SIGNAL, 8, 2), at(WidgetType.GRIP_USED, 10, 2),
+        at(WidgetType.G_NEEDLE, 3, 4), at(WidgetType.IDEAL_LAP, 6, 4), at(WidgetType.COMPASS_ROSE, 8, 4),
+        at(WidgetType.DRIVING_STATE, 10, 4), at(WidgetType.CLOCK, 10, 5), at(WidgetType.SUNSET, 0, 5, 3, 1),
+    )
+
+    @Test fun widgetsG() = pageShot(Skins.Motorsport, gPage)
+    @Test fun widgetsGRetro() = pageShot(Skins.Retro, gPage)
+    @Test fun widgetsTrack() = pageShot(Skins.Motorsport, trackPage)
+    @Test fun widgetsTrackRally() = pageShot(Skins.Rally, trackPage)
+    @Test fun widgetsGauges() = pageShot(Skins.Gt, gaugesPage)
+    @Test fun widgetsGaugesMetric() = pageShot(Skins.Motorsport, gaugesPage, units = UnitSystem.METRIC)
+    /** Part way through the start-up sweep: the speedo needle, LED arc and compass card swing round. */
+    @Test fun widgetsGaugesIgnition() = pageShot(Skins.Motorsport, gaugesPage, ignition = Ignition(0.8f, 0.3f))
+    @Test fun widgetsEveryday() = pageShot(Skins.Rally, everydayPage)
+    @Test fun widgetsEverydayNight() = pageShot(Skins.Motorsport, everydayPage, night = true)
+    @Test fun widgetsSmallest() = pageShot(Skins.Motorsport, smallest)
+    @Test fun widgetsSmallestGt() = pageShot(Skins.Gt, smallest)
+    @Test fun widgetsSmallest2() = pageShot(Skins.Motorsport, smallest2)
+    @Test fun widgetsSmallest2Retro() = pageShot(Skins.Retro, smallest2)
+    @Test fun widgetLibraryTrack() = pageShot(Skins.Motorsport, trackPage, editing = true, library = WidgetCategory.TRACK)
+    @Test fun widgetLibraryTimers() = pageShot(Skins.Gt, gaugesPage, editing = true, library = WidgetCategory.TIMERS)
+    @Test fun widgetLibraryGauges() = pageShot(Skins.Motorsport, gaugesPage, editing = true, library = WidgetCategory.GAUGES)
+    @Test fun widgetLibraryEveryday() = pageShot(Skins.Rally, everydayPage, editing = true, library = WidgetCategory.EVERYDAY)
 
     // ---------------------------------------------------------------- 1.4: drive profiles
 
@@ -175,7 +302,7 @@ class ScreenshotTest {
             }) {
                 when (current) {
                     DriveProfiles.G_FORCE -> GScreen(s, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), hold = true) {}
-                    else -> DriveScreen(s, UnitSystem.IMPERIAL, LedMode.G_LOAD, 67.0, gHold = true, onRequestPermission = {}, music = music())
+                    else -> DriveScreen(s, UnitSystem.IMPERIAL, LedMode.G_LOAD, 67.0, gHold = true, onRequestPermission = {})
                 }
             }
         }
@@ -202,15 +329,15 @@ class ScreenshotTest {
     @Test fun profileFlash() = profileFlashShot(Skins.Motorsport)
     @Test fun profileFlashRally() = profileFlashShot(Skins.Rally)
 
-    private fun driveShot(skin: Skin, night: Boolean = false, music: MusicUi? = null, ignition: Ignition = Ignition.OFF) {
+    private fun driveShot(skin: Skin, night: Boolean = false, ignition: Ignition = Ignition.OFF) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
         paparazzi.snapshot { Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night, ignition = ignition) {
-            DriveScreen(s, UnitSystem.IMPERIAL, LedMode.G_LOAD, 67.0, gHold = true, onRequestPermission = {}, music = music)
+            DriveScreen(s, UnitSystem.IMPERIAL, LedMode.G_LOAD, 67.0, gHold = true, onRequestPermission = {})
         } }
     }
 
-    // ---------------------------------------------------------------- 1.3: skins, sweep, music
+    // ---------------------------------------------------------------- 1.3: skins and the start-up sweep
 
     @Test fun driveRetro() = driveShot(Skins.Retro)
     @Test fun driveRetroNight() = driveShot(Skins.Retro, night = true)
@@ -223,30 +350,6 @@ class ScreenshotTest {
 
     /** At the top of the sweep on Retro every segment lights, like a digital dash's lamp test. */
     @Test fun driveRetroIgnition() = driveShot(Skins.Retro, ignition = Ignition(1f, 0.47f))
-
-    private fun music(playing: Boolean = true) = MusicUi(
-        NowPlaying("Night Run", "Coastline Drive", "Spotify", albumArt(), playing),
-        access = true, onPrevious = {}, onPlayPause = {}, onNext = {},
-    )
-
-    /** Stand-in album art: a dusk gradient with a sun. */
-    private fun albumArt(): ImageBitmap {
-        val b = android.graphics.Bitmap.createBitmap(160, 160, android.graphics.Bitmap.Config.ARGB_8888)
-        val c = android.graphics.Canvas(b)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, 160f, 0xFF2B1055.toInt(), 0xFFFF6A3D.toInt(), android.graphics.Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, 160f, 160f, paint)
-        paint.shader = null
-        paint.color = 0xFFFFD36E.toInt()
-        c.drawCircle(80f, 104f, 34f, paint)
-        paint.color = 0xFF14082E.toInt()
-        c.drawRect(0f, 112f, 160f, 160f, paint)
-        return b.asImageBitmap()
-    }
-
-    @Test fun driveMusic() = driveShot(Skins.Motorsport, music = music())
-    @Test fun driveMusicGt() = driveShot(Skins.Gt, music = music(playing = false))
-    @Test fun driveMusicRetro() = driveShot(Skins.Retro, music = MusicUi(null, access = false, onPrevious = {}, onPlayPause = {}, onNext = {}))
 
     // ---------------------------------------------------------------- 1.3: corners, compare, records
 
@@ -437,10 +540,7 @@ class ScreenshotTest {
     @Test fun timersRally() {
         val e = engineAt(DemoDrive.HOLD_S + 40, withTrack = false)
         val s = stateOf(e)
-        var book = PerfBook()
-        e.sessionPerf.forEach { r ->
-            book = book.copy(best = book.best + (r.kind to r), last = book.last + (r.kind to r), history = listOf(r) + book.history)
-        }
+        val book = perfOf(e)
         paparazzi.snapshot { Frame(Tab.TIMERS, s, e.lastFix!!.elapsedMs, skin = Skins.Rally) {
             TimersScreen(s, book, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), rollout = false)
         } }
@@ -474,10 +574,7 @@ class ScreenshotTest {
     @Test fun timers() {
         val e = engineAt(DemoDrive.HOLD_S + 40, withTrack = false)
         val s = stateOf(e)
-        var book = PerfBook()
-        e.sessionPerf.forEach { r ->
-            book = book.copy(best = book.best + (r.kind to r), last = book.last + (r.kind to r), history = listOf(r) + book.history)
-        }
+        val book = perfOf(e)
         paparazzi.snapshot { Frame(Tab.TIMERS, s, e.lastFix!!.elapsedMs) {
             TimersScreen(s, book, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), rollout = false)
         } }

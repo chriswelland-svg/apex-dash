@@ -5,42 +5,100 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+/** The widget picker's tabs, in the order they're shown. */
+enum class WidgetCategory(val title: String) {
+    G_FORCE("G-FORCE"),
+    GAUGES("GAUGES"),
+    TRACK("TRACK DAYS"),
+    TIMERS("TIMERS"),
+    EVERYDAY("EVERYDAY"),
+}
+
 /**
  * Everything that can go on a custom profile. Sizes are in grid cells (12 x 6 across the dash):
  * a widget can't be made smaller than [minW] x [minH], and is added at [defW] x [defH].
+ * Never rename or remove an entry: saved pages refer to them by name.
  */
 @Serializable
 enum class WidgetType(
     val title: String,
     val summary: String,
+    val category: WidgetCategory,
     val minW: Int,
     val minH: Int,
     val defW: Int,
     val defH: Int,
 ) {
-    SPEED("SPEED", "Your speed, as big as you like", 2, 2, 4, 3),
-    G_BALL("G BALL", "Friction circle with your grip shape", 3, 3, 4, 4),
-    LATERAL_G("LATERAL G", "Cornering G and which way", 2, 2, 3, 2),
-    LONG_G("BRAKE / ACCEL", "Braking or acceleration G", 2, 2, 3, 2),
-    TOTAL_G("TOTAL G", "Combined G and share of your best", 3, 2, 3, 2),
-    MAX_G("MAX G", "Hardest brake, accel, left, right", 3, 2, 3, 2),
-    LAST_CORNER("LAST CORNER", "Peak G and slowest speed", 2, 2, 3, 2),
-    LAST_BRAKE("LAST BRAKING", "Peak G and speeds in and out", 2, 2, 3, 2),
-    G_GRAPH("G GRAPH", "The last 30 seconds of G", 4, 2, 6, 2),
-    ACCEL_METER("ACCEL METER", "Acceleration as an LED stack", 2, 4, 2, 5),
-    BRAKE_METER("BRAKE METER", "Braking as an LED stack", 2, 4, 2, 5),
-    STEERING("STEERING", "Turn rate and corner radius", 4, 4, 4, 5),
-    LATERAL_BAR("LATERAL BAR", "Centre-zero cornering bar", 3, 2, 4, 2),
-    HEADING("HEADING", "Compass heading and tape", 3, 2, 3, 3),
-    LAP("LAP TIMER", "Running lap, live delta, best", 4, 2, 6, 2),
-    MUSIC("NOW PLAYING", "Song with play and skip", 3, 3, 3, 3),
-    TRIP("TRIP", "Distance this drive", 2, 1, 2, 2),
-    DRIVE_TIME("DRIVE TIME", "Time since you set off", 2, 1, 3, 2),
-    AVG_SPEED("AVERAGE", "Average moving speed", 2, 1, 2, 2),
-    MAX_SPEED("TOP SPEED", "Fastest this drive", 2, 1, 2, 2),
-    PEAK_G("PEAK G", "Hardest G this drive", 2, 1, 2, 2),
-    ALTITUDE("ALTITUDE", "Height above sea level", 2, 1, 2, 2),
-    LED_BAR("LED BAR", "The shift-light strip", 3, 1, 12, 1),
+    SPEED("SPEED", "Your speed, as big as you like", WidgetCategory.GAUGES, 2, 2, 4, 3),
+    G_BALL("G BALL", "Friction circle with your grip shape", WidgetCategory.G_FORCE, 3, 3, 4, 4),
+    LATERAL_G("LATERAL G", "Cornering G and which way", WidgetCategory.G_FORCE, 2, 2, 3, 2),
+    LONG_G("BRAKE / ACCEL", "Braking or acceleration G", WidgetCategory.G_FORCE, 2, 2, 3, 2),
+    TOTAL_G("TOTAL G", "Combined G and share of your best", WidgetCategory.G_FORCE, 3, 2, 3, 2),
+    MAX_G("MAX G", "Hardest brake, accel, left, right", WidgetCategory.G_FORCE, 3, 2, 3, 2),
+    LAST_CORNER("LAST CORNER", "Peak G and slowest speed", WidgetCategory.G_FORCE, 2, 2, 3, 2),
+    LAST_BRAKE("LAST BRAKING", "Peak G and speeds in and out", WidgetCategory.G_FORCE, 2, 2, 3, 2),
+    G_GRAPH("G GRAPH", "The last 30 seconds of G", WidgetCategory.G_FORCE, 4, 2, 6, 2),
+    ACCEL_METER("ACCEL METER", "Acceleration as an LED stack", WidgetCategory.G_FORCE, 2, 4, 2, 5),
+    BRAKE_METER("BRAKE METER", "Braking as an LED stack", WidgetCategory.G_FORCE, 2, 4, 2, 5),
+    STEERING("STEERING", "Turn rate and corner radius", WidgetCategory.G_FORCE, 4, 4, 4, 5),
+    LATERAL_BAR("LATERAL BAR", "Centre-zero cornering bar", WidgetCategory.G_FORCE, 3, 2, 4, 2),
+    HEADING("HEADING", "Compass heading and tape", WidgetCategory.GAUGES, 3, 2, 3, 3),
+    LAP("LAP TIMER", "Running lap, live delta, best", WidgetCategory.TRACK, 4, 2, 6, 2),
+
+    /**
+     * Retired in 1.6, when music came out of Apex. Kept so pages saved by 1.5 still load:
+     * [CustomLayouts.sanitize] swaps it for a trip computer, and the picker never offers it.
+     */
+    MUSIC("NOW PLAYING", "Retired", WidgetCategory.EVERYDAY, 3, 3, 3, 3),
+    TRIP("TRIP", "Distance this drive", WidgetCategory.EVERYDAY, 2, 1, 2, 2),
+    DRIVE_TIME("DRIVE TIME", "Time since you set off", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
+    AVG_SPEED("AVERAGE", "Average moving speed", WidgetCategory.EVERYDAY, 2, 1, 2, 2),
+    MAX_SPEED("TOP SPEED", "Fastest this drive", WidgetCategory.EVERYDAY, 2, 1, 2, 2),
+    PEAK_G("PEAK G", "Hardest G this drive", WidgetCategory.G_FORCE, 2, 1, 2, 2),
+    ALTITUDE("ALTITUDE", "Height above sea level", WidgetCategory.EVERYDAY, 2, 1, 2, 2),
+    LED_BAR("LED BAR", "The shift-light strip", WidgetCategory.GAUGES, 3, 1, 12, 1),
+
+    // 1.6: G-force
+    GRIP_USED("GRIP USED", "How much of your best grip you're using", WidgetCategory.G_FORCE, 2, 2, 3, 3),
+    G_NEEDLE("G NEEDLE", "Cornering G on a needle, with peak marks", WidgetCategory.G_FORCE, 3, 2, 4, 3),
+    DRIVING_STATE("DRIVING STATE", "Braking, throttle, cornering or coasting", WidgetCategory.G_FORCE, 2, 1, 3, 2),
+    G_RECORDS("G RECORDS", "Best-ever cornering and braking G", WidgetCategory.G_FORCE, 3, 2, 4, 2),
+    CORNER_STATS("CORNER STATS", "Corners this drive, average and best G", WidgetCategory.G_FORCE, 3, 2, 4, 2),
+
+    // 1.6: track days
+    TRACK_MAP("TRACK MAP", "Live map with your line and the car", WidgetCategory.TRACK, 3, 3, 4, 4),
+    DELTA_BAR("DELTA BAR", "Gap to your best lap, as an LED bar", WidgetCategory.TRACK, 4, 1, 6, 2),
+    SECTORS("SECTORS", "S1, S2, S3 in timing colours", WidgetCategory.TRACK, 4, 1, 6, 2),
+    LAST_BEST("LAST & BEST", "Last lap and its gap, best, predicted", WidgetCategory.TRACK, 3, 2, 4, 3),
+    IDEAL_LAP("IDEAL LAP", "Your best sectors added together", WidgetCategory.TRACK, 2, 2, 3, 2),
+    LAP_LIST("LAP LIST", "Every lap this session, with gaps", WidgetCategory.TRACK, 3, 3, 4, 4),
+
+    // 1.6: timers
+    DRAG_TIMER("DRAG TIMER", "Armed, the running clock, the result", WidgetCategory.TIMERS, 3, 2, 4, 3),
+    PERSONAL_BESTS("PERSONAL BESTS", "Best 0–60, 1/4 mile and 60–0", WidgetCategory.TIMERS, 3, 2, 4, 3),
+    ROLLING_TIMES("ROLLING TIMES", "30–70, 50–70 and 60–100 pulls", WidgetCategory.TIMERS, 3, 2, 4, 3),
+
+    // 1.6: gauges
+    ANALOG_SPEEDO("ANALOG SPEEDO", "Round dial with a sweeping needle", WidgetCategory.GAUGES, 3, 3, 4, 4),
+    SPEED_ARC("SPEED ARC", "LED arc that fills around your speed", WidgetCategory.GAUGES, 3, 2, 4, 3),
+    COMPASS_ROSE("COMPASS ROSE", "Round compass card that turns", WidgetCategory.GAUGES, 2, 2, 3, 3),
+
+    // 1.6: everyday
+    CLOCK("CLOCK", "The time and date", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
+    SUNSET("SUNSET", "Countdown to sunset or sunrise", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
+    TRIP_COMPUTER("TRIP COMPUTER", "Trip, drive time, average, top speed", WidgetCategory.EVERYDAY, 3, 2, 4, 3),
+    CLIMB("CLIMB", "Road gradient and climb rate (approx.)", WidgetCategory.EVERYDAY, 2, 2, 3, 2),
+    GPS_SIGNAL("GPS SIGNAL", "Satellites, accuracy and update rate", WidgetCategory.EVERYDAY, 2, 2, 3, 2),
+    ODOMETER("ODOMETER", "Distance over all your saved drives", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
+    ;
+
+    /** False for retired widgets, which the picker leaves out. */
+    val offered: Boolean get() = this != MUSIC
+
+    companion object {
+        /** What the picker shows under [category], in order. */
+        fun offered(category: WidgetCategory): List<WidgetType> = entries.filter { it.offered && it.category == category }
+    }
 }
 
 /** A widget on the grid: its top-left cell and size, in cells. */
@@ -77,13 +135,13 @@ object CustomLayouts {
         ),
     )
 
-    /** A calm page for cruising: giant speed, the G ball and what's playing. */
+    /** A calm page for cruising: giant speed, the G ball and the trip so far. */
     fun cruise() = CustomProfile(
         CRUISE, "CRUISE",
         listOf(
             PlacedWidget(1, WidgetType.SPEED, 0, 0, 7, 6),
             PlacedWidget(2, WidgetType.G_BALL, 7, 0, 5, 3),
-            PlacedWidget(3, WidgetType.MUSIC, 7, 3, 5, 3),
+            PlacedWidget(3, WidgetType.TRIP_COMPUTER, 7, 3, 5, 3),
         ),
     )
 
@@ -95,14 +153,18 @@ object CustomLayouts {
     fun withDefaults(saved: List<CustomProfile>): List<CustomProfile> =
         defaults().map { d -> saved.firstOrNull { it.id == d.id }?.let { sanitize(it) } ?: d }
 
-    /** Drops widgets a damaged save left overlapping or off the grid, so a page always draws. */
+    /**
+     * Drops widgets a damaged save left overlapping or off the grid, so a page always draws, and
+     * swaps retired widgets for their replacement in the same spot (music became a trip computer).
+     */
     fun sanitize(p: CustomProfile): CustomProfile {
         val kept = ArrayList<PlacedWidget>()
-        for (w in p.widgets) {
+        for (saved in p.widgets) {
+            val w = if (saved.type == WidgetType.MUSIC) saved.copy(type = WidgetType.TRIP_COMPUTER) else saved
             if (WidgetGrid.inBounds(w) && w.w >= w.type.minW && w.h >= w.type.minH && kept.none { it.overlaps(w) } && kept.none { it.id == w.id }) kept += w
         }
         val name = p.name.trim().uppercase().take(MAX_NAME).ifEmpty { default(p.id)?.name ?: "CUSTOM" }
-        return if (kept.size == p.widgets.size && name == p.name) p else p.copy(name = name, widgets = kept)
+        return if (kept == p.widgets && name == p.name) p else p.copy(name = name, widgets = kept)
     }
 }
 

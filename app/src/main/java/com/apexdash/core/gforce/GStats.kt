@@ -63,6 +63,10 @@ class GInfo(
     val cloud: GCloud,
     val lastCorner: CornerEvent?,
     val lastBrake: BrakeEvent?,
+    /** Corners finished since the drive started (or the last reset), their average and best peak G. */
+    val corners: Int = 0,
+    val avgCornerG: Double? = null,
+    val bestCornerG: Double = 0.0,
 ) {
     /** [g] as a share of this drive's best total G, or null until there's a meaningful best. */
     fun shareOfMax(g: Double): Double? =
@@ -94,6 +98,10 @@ class GStats {
         private set
     var lastBrake: BrakeEvent? = null
         private set
+
+    private var cornerCount = 0
+    private var cornerPeakSum = 0.0
+    private var bestCorner = 0.0
 
     private var lastT = NONE
     private var sLon = 0.0
@@ -134,6 +142,9 @@ class GStats {
         smoothed = GVec.ZERO
         lastCorner = null
         lastBrake = null
+        cornerCount = 0
+        cornerPeakSum = 0.0
+        bestCorner = 0.0
         lastT = NONE
         sLon = 0.0
         sLat = 0.0
@@ -222,6 +233,9 @@ class GStats {
             cloud = GCloud(clLat, clLon, clN),
             lastCorner = lastCorner,
             lastBrake = lastBrake,
+            corners = cornerCount,
+            avgCornerG = if (cornerCount > 0) cornerPeakSum / cornerCount else null,
+            bestCornerG = bestCorner,
         )
         cached = info
         cachedVersion = version
@@ -299,7 +313,12 @@ class GStats {
         val flipped = right != c.right && mag >= CORNER_START_G
         if (flipped || t - c.lastAboveT >= QUIET_MS) {
             val duration = c.lastAboveT - c.startT
-            if (duration >= MIN_EVENT_MS) lastCorner = CornerEvent(c.peak, c.right, c.minSpeed, duration, c.lastAboveT)
+            if (duration >= MIN_EVENT_MS) {
+                lastCorner = CornerEvent(c.peak, c.right, c.minSpeed, duration, c.lastAboveT)
+                cornerCount++
+                cornerPeakSum += c.peak
+                if (c.peak > bestCorner) bestCorner = c.peak
+            }
             // An S-bend: the next corner starts straight away.
             corner = if (flipped && speed >= EVENT_MIN_SPEED_MPS) CornerAcc(right, t, mag, speed, t) else null
         }

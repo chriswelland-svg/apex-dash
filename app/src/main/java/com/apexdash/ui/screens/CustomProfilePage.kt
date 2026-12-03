@@ -36,6 +36,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,12 +64,14 @@ import androidx.compose.ui.zIndex
 import com.apexdash.data.CustomLayouts
 import com.apexdash.data.CustomProfile
 import com.apexdash.data.PlacedWidget
+import com.apexdash.data.WidgetCategory
 import com.apexdash.data.WidgetGrid
 import com.apexdash.data.WidgetType
 import com.apexdash.ui.components.ButtonStyle
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.DashButton
 import com.apexdash.ui.components.Label
+import com.apexdash.ui.components.Segmented
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.VSpace
 import com.apexdash.ui.components.controlShape
@@ -426,8 +429,9 @@ private fun RailAction(label: String, onClick: () -> Unit, enabled: Boolean = tr
 
 /** Every widget as a live miniature at its usual size. Tap one to add it to the page. */
 @Composable
-fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () -> Unit) {
+fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () -> Unit, initial: WidgetCategory = WidgetCategory.G_FORCE) {
     val p = LocalPalette.current
+    var category by rememberSaveable { mutableStateOf(initial) }
     Box(
         Modifier
             .fillMaxSize()
@@ -451,13 +455,21 @@ fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () 
                 DashButton("CLOSE", onClose, style = ButtonStyle.GHOST, height = 54f)
             }
             VSpace(14f)
-            LazyVerticalGrid(
-                GridCells.Fixed(4),
-                Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.u),
-                verticalArrangement = Arrangement.spacedBy(10.u),
-            ) {
-                items(WidgetType.entries) { type -> WidgetCard(type, ctx) { onPick(type) } }
+            // One tab per kind of widget, so the list stays short enough to take in at a glance.
+            Segmented(
+                WidgetCategory.entries.map { it.title }, category.ordinal, { category = WidgetCategory.entries[it] },
+                Modifier.fillMaxWidth(), height = 56f, size = 19f,
+            )
+            VSpace(14f)
+            key(category) {
+                LazyVerticalGrid(
+                    GridCells.Fixed(4),
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.u),
+                    verticalArrangement = Arrangement.spacedBy(10.u),
+                ) {
+                    items(WidgetType.offered(category), key = { it.name }) { type -> WidgetCard(type, ctx) { onPick(type) } }
+                }
             }
         }
     }

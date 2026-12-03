@@ -18,7 +18,7 @@ import com.apexdash.R
 import com.apexdash.ui.MainActivity
 
 /**
- * Keeps GPS and recording alive while you switch to music or navigation.
+ * Keeps GPS and recording alive while you switch to navigation or another app.
  * Started only after location permission is granted (Android requires that for a location service).
  */
 class TelemetryService : Service() {

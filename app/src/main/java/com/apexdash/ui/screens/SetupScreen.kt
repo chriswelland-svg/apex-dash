@@ -63,7 +63,6 @@ class SetupActions(
     val recalibrateImu: () -> Unit,
     val exit: () -> Unit,
     val testVoice: () -> Unit = {},
-    val openMusicAccess: () -> Unit = {},
 )
 
 @Composable
@@ -77,7 +76,6 @@ fun SetupScreen(
     version: String,
     actions: SetupActions,
     night: Boolean = false,
-    musicAccess: Boolean = false,
 ) {
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf<String?>(null) }
@@ -92,7 +90,10 @@ fun SetupScreen(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 VoiceSetting(settings, actions, Modifier.weight(1f))
-                MusicSetting(settings, musicAccess, actions, Modifier.weight(1f))
+                Setting("DRIVE PROFILES", "Tap DRIVE to step through your profiles, hold it for the list. Hold a custom page to edit it. Swipe flips them too.",
+                    listOf("SWIPE ON", "SWIPE OFF"), if (settings.profileSwipe) 0 else 1, Modifier.weight(1f)) { i ->
+                    actions.update { it.copy(profileSwipe = i == 0) }
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("G READOUTS", "Hold each peak for 1.5 s so it's easy to read, or show live values.", listOf("HOLD PEAK", "LIVE"),
@@ -126,7 +127,7 @@ fun SetupScreen(
                 Setting("FULL SCREEN", "Hides the head unit's own bars. Swipe in from an edge to bring them back.", listOf("ON", "OFF"),
                     if (settings.immersive) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(immersive = i == 0) } }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
+            run {
                 val imuText = when {
                     !imuAvailable -> "This head unit has no motion sensor, so G-force comes from GPS. That works fine; it just updates once per GPS fix."
                     state.imuState == ImuState.READY -> "Motion sensor lined up with the car. G-force updates 50 times a second."
@@ -134,7 +135,7 @@ fun SetupScreen(
                     state.imuState == ImuState.LEARNING -> "Learning which way is forward. Accelerate and brake in a straight line a few times."
                     else -> "Park on level ground for a few seconds so it can find which way is down."
                 }
-                Tile(Modifier.weight(1f).height(SETTING_H.u), label = "MOTION SENSOR",
+                Tile(Modifier.fillMaxWidth().height(SETTING_H.u), label = "MOTION SENSOR",
                     labelRight = if (!imuAvailable) "NOT FOUND" else state.imuState.name, labelRightColor = if (state.imuState == ImuState.READY) p.green else p.label) {
                     VSpace(8f)
                     DText(imuText, 21f, color = p.textDim, weight = FontWeight.Medium, maxLines = 3)
@@ -144,10 +145,6 @@ fun SetupScreen(
                         Segmented(listOf("USE IT", "GPS ONLY"), if (settings.imuEnabled) 0 else 1, { i -> actions.update { it.copy(imuEnabled = i == 0) } }, Modifier.weight(1f))
                         DashButton("RESET", actions.recalibrateImu, height = 58f)
                     }
-                }
-                Setting("DRIVE PROFILES", "Tap DRIVE to step through your profiles, hold it for the list. Hold a custom page to edit it. Swipe flips them too.",
-                    listOf("SWIPE ON", "SWIPE OFF"), if (settings.profileSwipe) 0 else 1, Modifier.weight(1f)) { i ->
-                    actions.update { it.copy(profileSwipe = i == 0) }
                 }
             }
             Tile(Modifier.fillMaxWidth(), label = "SAVED TRACKS", labelRight = "${tracks.count { !it.demo }}") {
@@ -251,33 +248,13 @@ private fun VoiceSetting(settings: AppSettings, actions: SetupActions, modifier:
     val p = LocalPalette.current
     Tile(modifier.height(SETTING_H.u), label = "VOICE CALLOUTS") {
         VSpace(8f)
-        DText("Reads out lap times (and drag and rolling times on ALL) over the music, like a sat-nav.", 21f,
+        DText("Reads out lap times (and drag and rolling times on ALL) through the car's speakers, like a sat-nav.", 21f,
             color = p.textDim, weight = FontWeight.Medium, maxLines = 2)
         Spacer(Modifier.weight(1f))
         VSpace(12f)
         Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
             Segmented(listOf("OFF", "LAPS", "ALL"), settings.voice.ordinal, { i -> actions.update { it.copy(voice = VoiceMode.entries[i]) } }, Modifier.weight(1f))
             DashButton("TEST", actions.testVoice, height = 58f)
-        }
-    }
-}
-
-@Composable
-private fun MusicSetting(settings: AppSettings, access: Boolean, actions: SetupActions, modifier: Modifier) {
-    val p = LocalPalette.current
-    Tile(modifier.height(SETTING_H.u), label = "MUSIC ON DRIVE SCREEN", labelRight = if (access) "SONG SHOWN" else "SONG HIDDEN",
-        labelRightColor = if (access) p.green else p.label) {
-        VSpace(8f)
-        DText(
-            if (access) "Play and skip where altitude was. Android calls this notification access; Apex only reads what's playing."
-            else "Play and skip work already. Allow notification access to see the song (Apex only reads what's playing).",
-            21f, color = p.textDim, weight = FontWeight.Medium, maxLines = 2,
-        )
-        Spacer(Modifier.weight(1f))
-        VSpace(12f)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
-            Segmented(listOf("SHOW", "HIDE"), if (settings.musicTile) 0 else 1, { i -> actions.update { it.copy(musicTile = i == 0) } }, Modifier.weight(1f))
-            if (!access) DashButton("ALLOW", actions.openMusicAccess, style = ButtonStyle.PRIMARY, height = 58f)
         }
     }
 }

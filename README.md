@@ -5,19 +5,42 @@ every drive. Works from GPS alone, so nothing connects to the car's ECU and your
 stays plugged in.
 
 <p>
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsG.png" width="49%" alt="G-force widgets on a custom page: G needle, grip used, driving state, G records, corner stats">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsGauges.png" width="49%" alt="Analog speedo, speed arc, compass rose and the timer widgets, GT skin">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsTrack.png" width="49%" alt="Track-day widgets: live map, delta bar, sectors, lap list">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_customEditing.png" width="49%" alt="Editing a custom profile">
-  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetLibrary.png" width="49%" alt="The widget picker">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_gForce.png" width="49%" alt="G-FORCE screen, Motorsport skin">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveRetro.png" width="49%" alt="Drive screen, Retro skin with segment digits">
-  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_profileMenu.png" width="49%" alt="Holding DRIVE: the profile menu">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_replayCorners.png" width="49%" alt="Corner report in the drive log">
-  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_records.png" width="49%" alt="All-time records and grip shape">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
 
-**Download:** `Apex-1.5.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+**Download:** `Apex-1.6.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
 (1.9 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 1.6**
+- **23 new widgets** for the custom pages, 45 in all. The picker now has a tab for each kind:
+  - **G-force:** GRIP USED (a ring showing how much of your best grip you're using), G NEEDLE
+    (cornering G on a needle, like a boost gauge, with this drive's peaks marked), DRIVING STATE (a
+    big lamp reading BRAKING, THROTTLE, CORNERING or COASTING in the track map's colours),
+    G RECORDS (your best-ever cornering, braking and launch G with their dates, and today's to
+    beat) and CORNER STATS (corners this drive, with average and best G).
+  - **Track days:** TRACK MAP (the live map), DELTA BAR (the gap to your best lap as an LED bar
+    from the centre), SECTORS, LAST & BEST (last lap and its gap, best, predicted), IDEAL LAP
+    (your best sectors added together) and LAP LIST (every lap with its gap).
+  - **Timers:** DRAG TIMER (ARMED, then the running clock, then the result), PERSONAL BESTS (0–60,
+    1/4 mile and 60–0) and ROLLING TIMES (30–70, 50–70 and 60–100, latest and best).
+  - **Gauges:** ANALOG SPEEDO (a round dial whose needle joins the start-up sweep), SPEED ARC (an
+    LED arc around your speed) and COMPASS ROSE (a compass card that turns as you do).
+  - **Everyday:** CLOCK (satellite time and date), SUNSET (countdown to sunset or sunrise where
+    you are), TRIP COMPUTER, CLIMB (road gradient and climb rate from GPS altitude, approximate),
+    GPS SIGNAL (satellites, accuracy and update rate) and ODOMETER (distance over all your saved
+    drives).
+  - Every widget fits itself to the size you give it, from its smallest up to the whole page.
+- **Music is gone:** now playing is off the Drive screen, the widgets and Setup, and Apex no longer
+  asks for notification access. ALTITUDE has its own panel on the Drive screen again. A NOW PLAYING
+  widget on a custom page becomes a TRIP COMPUTER in the same spot, and CRUISE now starts with one.
 
 **New in 1.5**
 - **Two custom profiles:** TRACK DAY and CRUISE join Drive, G-Force and Metrics, so DRIVE now has
@@ -110,7 +133,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.5.0.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.6.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -118,7 +141,7 @@ Installing a newer APK over the old one keeps your drives, tracks and bests.
 ## First run
 
 - **Allow location** when asked. That's all Apex needs. Allow notifications too: the small
-  notification is what keeps recording going while you're in music or maps.
+  notification is what keeps recording going while you're in maps or another app.
 - **Try it parked:** *Setup > Demo drive > 1 Hz* plays a simulated track session. You'll see the
   map draw, lap pop-ups, live delta, sectors, a 0-60 run and a 60-0 stop. *10 Hz* shows what a
   faster GPS looks like. **Turn demo off before driving.**
@@ -180,11 +203,12 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 58 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 67 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
-alignment, records, voice callout wording, Drive profiles and the custom-profile grid) and the 59
-screen renders (every screen, all four skins, night mode, track mode, the start-up sweep, the
-profile menu, custom profiles and their editor, and 1024x600).
+alignment, records, voice callout wording, Drive profiles, the custom-profile grid and widget
+catalogue, sunrise and sunset, and climb) and the 73 screen renders (every screen, all four skins,
+night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
+every widget at its smallest, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully
 on (the engine tests and the app build are unaffected). GitHub runs everything, renders included,
 for every pull request and every push to `main`: download the screens from the run's

@@ -42,8 +42,6 @@ data class AppSettings(
     /** G readouts hold their peak for a moment (easier to read) instead of showing live values. */
     val gHold: Boolean = true,
     val voice: VoiceMode = VoiceMode.ALL,
-    /** The Drive screen shows what's playing (with play / skip) where altitude was. */
-    val musicTile: Boolean = true,
     /** LEDs and needles sweep up and back when Apex opens, like a cluster at ignition. */
     val startupSweep: Boolean = true,
     /** The DRIVE tab's current profile (see [DriveProfiles]); reopened on the next start. */
