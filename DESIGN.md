@@ -98,6 +98,10 @@ changes the whole dash at once.
 | RALLY | Deep navy and rally-blue panels with cut corners, gold highlights, slanted (italic) numerals, slanted LED blocks |
 | GT | Inspired by GT-car multi-function displays: gunmetal glass panels with silver bezels and instrument headers, Chakra Petch type, orange pointers, cyan-to-red glowing LED bars, a ticked bezel on the G dial |
 | RETRO | An 80s Japanese digital dash: black glass, teal vacuum-fluorescent seven-segment numbers drawn in code (unlit segments faintly visible, lit ones glowing, slightly slanted), legends printed in reverse, slim slanted LED bars, amber highlights |
+| ENDURANCE | The 1960s Le Mans racers' livery: the rail painted powder blue like the bodywork, with a marigold stripe between royal blue pinstripes down its edge; midnight panels, powder blue legends, marigold highlights; round dials on a deep blue sunray face like a racing chronograph's; the lap number on TRACK in an ivory door-number roundel |
+
+The rail, stripe, sunray and roundel colours are palette entries like the rest, so a painted rail
+dims at night (to a dusky blue) and turns race red in track mode along with everything else.
 
 **Track mode**: opening TRACK blends the palette to red over about half a second while a red band
 sweeps across the screen, like a road car switched into race mode; leaving fades back. Timing
