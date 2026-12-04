@@ -291,10 +291,13 @@ internal fun MiniStat(
         // Small enough for the whole label to fit across (labels are spaced-out capitals).
         val labelSize = min((hU * 0.15f).coerceIn(13f, 18f), wU / (label.length.coerceAtLeast(1) * LABEL_EM)).coerceAtLeast(11f)
         val subSize = (hU * 0.14f).coerceIn(13f, 17f)
-        val reserved = labelSize + 6f + (if (sub != null) subSize + 6f else 0f) + (if (note != null) subSize + 4f else 0f)
+        // At the top, a little air under the panel's title (the same for every cell of a row).
+        val topGap = if (top) hU * 0.06f else 0f
+        val reserved = topGap + labelSize + 6f + (if (sub != null) subSize + 6f else 0f) + (if (note != null) subSize + 4f else 0f)
         val sample = if (fitAs.length >= value.length) fitAs else value
         val size = fitNumber(sample, unit, wU, hU - reserved)
         Column(Modifier.fillMaxSize(), horizontalAlignment = align, verticalArrangement = if (top) Arrangement.Top else Arrangement.Center) {
+            if (top) VSpace(topGap)
             Label(label, size = labelSize)
             VSpace(4f)
             Row(verticalAlignment = Alignment.Bottom) {
