@@ -55,6 +55,7 @@ fun GCircle(
 ) {
     val p = LocalPalette.current
     val bevel = LocalSkin.current.tileStyle == TileStyle.BEVEL
+    val sunray = LocalSkin.current.sunray
     val ign = LocalIgnition.current
     val measurer = rememberTextMeasurer()
     val ringStyle = dashStyle(if (detailed) 15f else 13f, p.label, FontWeight.SemiBold)
@@ -93,7 +94,7 @@ fun GCircle(
                 )
             }
         } else {
-            drawCircle(p.tileHi, r, c)
+            dialFace(c, r, p, sunray)
         }
 
         // Rings and crosshair.

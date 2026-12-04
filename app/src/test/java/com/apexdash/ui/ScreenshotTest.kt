@@ -113,9 +113,10 @@ class ScreenshotTest {
         profileIndex: Int = 0,
         overlay: @Composable () -> Unit = {},
         railContent: (@Composable ColumnScope.() -> Unit)? = null,
+        trackMode: Boolean = tab == Tab.TRACK,
         content: @Composable () -> Unit,
     ) {
-        ApexTheme(night = night, skin = skin, trackMode = tab == Tab.TRACK) {
+        ApexTheme(night = night, skin = skin, trackMode = trackMode) {
             CompositionLocalProvider(LocalIgnition provides ignition) {
                 DashScaffold(
                     tab = tab, onTab = {}, state = state, clock = MutableStateFlow(clockMs), banner = banner, message = null,
@@ -424,10 +425,10 @@ class ScreenshotTest {
         } }
     }
 
-    private fun trackShot(skin: Skin) {
+    private fun trackShot(skin: Skin, trackRed: Boolean = true) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
-        paparazzi.snapshot { Frame(Tab.TRACK, s, e.lastFix!!.elapsedMs + 400, skin = skin) {
+        paparazzi.snapshot { Frame(Tab.TRACK, s, e.lastFix!!.elapsedMs + 400, skin = skin, trackMode = trackRed) {
             TrackScreen(s, e.mapModel(), MutableStateFlow(e.lastFix!!.elapsedMs + 400), UnitSystem.IMPERIAL, emptyList(), {}, { _, _ -> }, {}, {})
         } }
     }
@@ -537,12 +538,42 @@ class ScreenshotTest {
     @Test fun trackRally() = trackShot(Skins.Rally)
     @Test fun trackGt() = trackShot(Skins.Gt)
 
-    @Test fun timersRally() {
+    @Test fun timersRally() = timersShot(Skins.Rally)
+
+    private fun timersShot(skin: Skin) {
         val e = engineAt(DemoDrive.HOLD_S + 40, withTrack = false)
         val s = stateOf(e)
         val book = perfOf(e)
-        paparazzi.snapshot { Frame(Tab.TIMERS, s, e.lastFix!!.elapsedMs, skin = Skins.Rally) {
+        paparazzi.snapshot { Frame(Tab.TIMERS, s, e.lastFix!!.elapsedMs, skin = skin) {
             TimersScreen(s, book, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), rollout = false)
+        } }
+    }
+
+    // ---------------------------------------------------------------- 1.7: the ENDURANCE skin
+
+    @Test fun driveEndurance() = driveShot(Skins.Endurance)
+    @Test fun driveEnduranceNight() = driveShot(Skins.Endurance, night = true)
+    /** Part way through the start-up sweep. */
+    @Test fun driveEnduranceIgnition() = driveShot(Skins.Endurance, ignition = Ignition(0.8f, 0.3f))
+    @Test fun gForceEndurance() = gShot(Skins.Endurance)
+    @Test fun drivingEndurance() = drivingShot(Skins.Endurance)
+    /** TRACK in track mode: the painted rail turns race red with a white stripe. */
+    @Test fun trackEndurance() = trackShot(Skins.Endurance)
+    /** TRACK in the skin's own colours: the lap number in its ivory roundel. */
+    @Test fun trackEnduranceSkinColors() = trackShot(Skins.Endurance, trackRed = false)
+    @Test fun timersEndurance() = timersShot(Skins.Endurance)
+    @Test fun recordsEndurance() = recordsShot(Skins.Endurance)
+    @Test fun profileMenuEndurance() = profileMenuShot(Skins.Endurance, DriveProfiles.DRIVE)
+    @Test fun customEditingEndurance() = customShot(Skins.Endurance, CustomLayouts.TRACK, editing = true, selected = 2)
+    @Test fun widgetsGaugesEndurance() = pageShot(Skins.Endurance, gaugesPage)
+
+    @Test fun setupEndurance() {
+        val e = engineAt(30.0, withTrack = false)
+        val s = stateOf(e)
+        val actions = SetupActions({}, {}, {}, {}, {}, {})
+        paparazzi.snapshot { Frame(Tab.SETUP, s, e.lastFix!!.elapsedMs, skin = Skins.Endurance) {
+            SetupScreen(AppSettings(demo = true, skin = com.apexdash.data.SkinId.ENDURANCE), s, imuAvailable = false, tracks = emptyList(),
+                driveCount = 12, storageBytes = 3_400_000, version = "1.7.0", actions = actions)
         } }
     }
 

@@ -32,9 +32,41 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.apexdash.ui.theme.Palette
 
 /** Where a round dial sits in its box: radius and centre (in whatever units the box was given in). */
 class DialFit(val r: Float, val c: Offset)
+
+/**
+ * A round dial's face: a plain [plain] disc, or on sunray skins a deep blue face brushed out from
+ * the middle that catches the light in two opposite sectors, like a racing chronograph's, inside
+ * a thin rim.
+ */
+fun DrawScope.dialFace(c: Offset, r: Float, p: Palette, sunray: Boolean, plain: Color = p.tileHi) {
+    if (!sunray) {
+        drawCircle(plain, r, c)
+        return
+    }
+    drawCircle(
+        Brush.sweepGradient(
+            0f to p.dialFace, 0.14f to p.dialSheen, 0.32f to p.dialFace,
+            0.64f to p.dialSheen, 0.82f to p.dialFace, 1f to p.dialFace,
+            center = c,
+        ),
+        r, c,
+    )
+    val brushing = p.dialSheen.copy(alpha = 0.55f)
+    for (i in 0 until SUNRAY_LINES) {
+        val a = i * (2 * PI / SUNRAY_LINES)
+        val d = Offset(cos(a).toFloat(), sin(a).toFloat())
+        drawLine(brushing, c + d * (r * 0.08f), c + d * r, 1f)
+    }
+    drawCircle(p.label.copy(alpha = 0.8f), r, c, style = Stroke(max(1.5f, r * 0.012f)))
+}
+
+private const val SUNRAY_LINES = 96
 
 /**
  * Fits a dial whose arc sweeps [sweepDeg] (centred on straight up) into [w] x [h], with [margin]
@@ -236,6 +268,7 @@ fun ArcGauge(fraction: Float, color: Color, modifier: Modifier = Modifier, sweep
 @Composable
 fun CompassCard(headingDeg: Double?, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
+    val sunray = LocalSkin.current.sunray
     val measurer = rememberTextMeasurer()
     val unwrapped = rememberUnwrapped(headingDeg?.toFloat() ?: 0f)
     val h by animateFloatAsState(unwrapped, tween(600, easing = LinearOutSlowInEasing), label = "rose")
@@ -249,8 +282,8 @@ fun CompassCard(headingDeg: Double?, modifier: Modifier = Modifier) {
         val r = size.minDimension / 2f - sw * 2f
         val c = center
         val heading = h + spin
-        drawCircle(p.tileHi, r, c)
-        drawCircle(p.tileBorder, r, c, style = Stroke(sw))
+        dialFace(c, r, p, sunray)
+        if (!sunray) drawCircle(p.tileBorder, r, c, style = Stroke(sw))
         // Letters grow with the card (they're sized for a card about 300 design units across).
         val textScale = (r / unitDp.toPx() / 150f).coerceIn(0.55f, 1.6f)
         for (deg in 0 until 360 step 5) {

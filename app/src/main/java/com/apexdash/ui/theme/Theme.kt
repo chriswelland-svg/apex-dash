@@ -72,6 +72,23 @@ data class Palette(
     val ledLow: Color,
     val ledMid: Color,
     val ledHigh: Color,
+    // The rest is only for skins that paint the rail, dials or lap numbers (see [Skin.livery],
+    // [Skin.sunray], [Skin.roundel]); other skins leave the defaults, which nothing draws.
+    /** The rail's paint, like a car's bodywork, and what's written on it. */
+    val rail: Color = Color.Transparent,
+    val railText: Color = text,
+    val railLabel: Color = label,
+    /** The selected rail button's plate. */
+    val railHi: Color = tileHi,
+    /** The livery stripe down the rail's edge and the pinstripes either side of it. */
+    val stripe: Color = Color.Transparent,
+    val pinstripe: Color = Color.Transparent,
+    /** A round dial's face and the light its sunray brushing catches. */
+    val dialFace: Color = tileHi,
+    val dialSheen: Color = tileHi,
+    /** A race-number roundel and its number. */
+    val roundel: Color = text,
+    val roundelText: Color = bg,
 ) {
     fun zone(z: Zone): Color = when (z) {
         Zone.BRAKE -> red
@@ -105,6 +122,16 @@ fun lerp(a: Palette, b: Palette, t: Float): Palette = Palette(
     ledLow = lerp(a.ledLow, b.ledLow, t),
     ledMid = lerp(a.ledMid, b.ledMid, t),
     ledHigh = lerp(a.ledHigh, b.ledHigh, t),
+    rail = lerp(a.rail, b.rail, t),
+    railText = lerp(a.railText, b.railText, t),
+    railLabel = lerp(a.railLabel, b.railLabel, t),
+    railHi = lerp(a.railHi, b.railHi, t),
+    stripe = lerp(a.stripe, b.stripe, t),
+    pinstripe = lerp(a.pinstripe, b.pinstripe, t),
+    dialFace = lerp(a.dialFace, b.dialFace, t),
+    dialSheen = lerp(a.dialSheen, b.dialSheen, t),
+    roundel = lerp(a.roundel, b.roundel, t),
+    roundelText = lerp(a.roundelText, b.roundelText, t),
 )
 
 // ---------------------------------------------------------------------------------- palettes
@@ -324,6 +351,85 @@ val RetroNight = RetroDay.copy(
     ledHigh = Color(0xFFCC3F4B),
 )
 
+/**
+ * ENDURANCE: the 1960s Le Mans racers' livery. A powder blue rail with a marigold stripe and royal
+ * blue pinstripes, like the bodywork; midnight panels with powder blue legends and marigold
+ * highlights; round dials on a deep blue sunray face, like a racing chronograph's; lap numbers in
+ * an ivory roundel, like the number on the door.
+ */
+val EnduranceDay = Palette(
+    bg = Color(0xFF070B12),
+    tile = Color(0xFF0E1726),
+    tileTop = Color(0xFF0E1726),
+    tileBorder = Color(0xFF22385A),
+    bevelHi = Color(0xFF22385A),
+    bevelLo = Color(0xFF22385A),
+    tileHi = Color(0xFF16243A),
+    text = Color(0xFFFFFFFF),
+    textDim = Color(0xFFCFE4F3),
+    label = Color(0xFF8FC6E8),
+    faint = Color(0xFF2B4566),
+    accent = Color(0xFFFF9A1F),
+    onAccent = Color(0xFF1F1000),
+    green = Color(0xFF2BD67B),
+    amber = Color(0xFFFFD23F),
+    red = Color(0xFFFF4F4F),
+    purple = Color(0xFFB98CFF),
+    blue = Color(0xFF6FB8F0),
+    slate = Color(0xFF5B7391),
+    ledOff = Color(0xFF13203A),
+    ledLow = Color(0xFF8FC6E8),
+    ledMid = Color(0xFFFF9A1F),
+    ledHigh = Color(0xFFFF4F4F),
+    rail = Color(0xFF8FC6E8),
+    railText = Color(0xFF0B2147),
+    railLabel = Color(0xFF1F4470),
+    railHi = Color(0xFFEEF7FC),
+    stripe = Color(0xFFFF9A1F),
+    pinstripe = Color(0xFF1E4FA8),
+    dialFace = Color(0xFF0D2550),
+    dialSheen = Color(0xFF1D4282),
+    roundel = Color(0xFFF4F1E8),
+    roundelText = Color(0xFF0B2147),
+)
+
+/** After dark the bodywork goes to a dusky blue so the rail doesn't glare. */
+val EnduranceNight = EnduranceDay.copy(
+    bg = Color(0xFF04060A),
+    tile = Color(0xFF0A111C),
+    tileTop = Color(0xFF0A111C),
+    tileBorder = Color(0xFF182A42),
+    bevelHi = Color(0xFF182A42),
+    bevelLo = Color(0xFF182A42),
+    tileHi = Color(0xFF101B2C),
+    text = Color(0xFFCBD6E2),
+    textDim = Color(0xFFA7B9CA),
+    label = Color(0xFF6E9CBB),
+    faint = Color(0xFF213752),
+    accent = Color(0xFFC97A18),
+    onAccent = Color(0xFF170C00),
+    green = Color(0xFF22A862),
+    amber = Color(0xFFCCA834),
+    red = Color(0xFFCC3F3F),
+    purple = Color(0xFF9470CC),
+    blue = Color(0xFF4F8FC0),
+    slate = Color(0xFF455870),
+    ledOff = Color(0xFF0D1626),
+    ledLow = Color(0xFF6E9CBB),
+    ledMid = Color(0xFFC97A18),
+    ledHigh = Color(0xFFCC3F3F),
+    rail = Color(0xFF22394F),
+    railText = Color(0xFFCBD6E2),
+    railLabel = Color(0xFF8EA6BC),
+    railHi = Color(0xFF34536F),
+    stripe = Color(0xFFC2721A),
+    pinstripe = Color(0xFF17305A),
+    dialFace = Color(0xFF0A1A38),
+    dialSheen = Color(0xFF142D5A),
+    roundel = Color(0xFFCFCBC0),
+    roundelText = Color(0xFF0B1A33),
+)
+
 /** True for strongly coloured "white" (Retro's teal numerals), which would clash with red panels. */
 private fun Color.isTinted(): Boolean = maxOf(red, green, blue) - minOf(red, green, blue) > 0.25f
 
@@ -350,6 +456,17 @@ fun redline(p: Palette, night: Boolean): Palette = if (!night) p.copy(
     ledLow = Color(0xFFFF2A1F),
     ledMid = Color(0xFFFF2A1F),
     ledHigh = Color(0xFFFFFFFF),
+    // A painted rail turns race red, with a white stripe.
+    rail = Color(0xFF8E1712),
+    railText = Color(0xFFFFF0EE),
+    railLabel = Color(0xFFF2C2BE),
+    railHi = Color(0xFF5A0D0A),
+    stripe = Color(0xFFFFFFFF),
+    pinstripe = Color(0xFF3A0705),
+    dialFace = Color(0xFF240909),
+    dialSheen = Color(0xFF3F1212),
+    roundel = Color(0xFFFFF0EE),
+    roundelText = Color(0xFF3A0705),
 ) else p.copy(
     text = if (p.text.isTinted()) Color(0xFFDCC8C8) else p.text,
     bg = Color(0xFF060101),
@@ -369,6 +486,16 @@ fun redline(p: Palette, night: Boolean): Palette = if (!night) p.copy(
     ledLow = Color(0xFFD0231A),
     ledMid = Color(0xFFD0231A),
     ledHigh = Color(0xFFD8C4C4),
+    rail = Color(0xFF4A0D0A),
+    railText = Color(0xFFDCC8C8),
+    railLabel = Color(0xFFB08A88),
+    railHi = Color(0xFF2C0705),
+    stripe = Color(0xFFD8C4C4),
+    pinstripe = Color(0xFF200403),
+    dialFace = Color(0xFF170606),
+    dialSheen = Color(0xFF2A0C0C),
+    roundel = Color(0xFFDCC8C8),
+    roundelText = Color(0xFF2A0705),
 )
 
 // ---------------------------------------------------------------------------------- fonts
@@ -422,6 +549,12 @@ class Skin(
     val ledShape: LedShape,
     /** Numbers are drawn as seven-segment digits (with the unlit segments faintly showing). */
     val segments: Boolean = false,
+    /** The rail is painted like a car's bodywork ([Palette.rail]), with the livery stripe down its edge. */
+    val livery: Boolean = false,
+    /** Round dials (G ball, compass, grip shape) get a sunray-brushed face, like a chronograph's. */
+    val sunray: Boolean = false,
+    /** The lap number on TRACK sits in a race-number roundel. */
+    val roundel: Boolean = false,
 ) {
     fun palette(night: Boolean) = if (night) this.night else day
 }
@@ -447,13 +580,20 @@ object Skins {
         RetroDay, RetroNight, Barlow, italic = false, sizeScale = 1f,
         tileStyle = TileStyle.VFD, radius = 3f, ledShape = LedShape.VFD, segments = true,
     )
-    val all = listOf(Motorsport, Rally, Gt, Retro)
+    val Endurance = Skin(
+        SkinId.ENDURANCE, "ENDURANCE", "Le Mans racer livery",
+        EnduranceDay, EnduranceNight, Barlow, italic = false, sizeScale = 1f,
+        tileStyle = TileStyle.FLAT, radius = 6f, ledShape = LedShape.ROUNDED,
+        livery = true, sunray = true, roundel = true,
+    )
+    val all = listOf(Motorsport, Rally, Gt, Retro, Endurance)
 
     fun of(id: SkinId): Skin = when (id) {
         SkinId.MOTORSPORT -> Motorsport
         SkinId.RALLY -> Rally
         SkinId.GT -> Gt
         SkinId.RETRO -> Retro
+        SkinId.ENDURANCE -> Endurance
     }
 }
 

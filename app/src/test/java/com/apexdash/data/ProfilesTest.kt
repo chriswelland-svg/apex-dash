@@ -130,6 +130,14 @@ class ProfilesTest {
         assertEquals(WidgetType.TRIP_COMPUTER, CustomLayouts.cruise().widgets.last().type)
     }
 
+    @Test fun everySkinChoiceSavesAndLoads() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        for (skin in SkinId.entries) {
+            val saved = json.encodeToString(AppSettings.serializer(), AppSettings(skin = skin))
+            assertEquals(skin, json.decodeFromString(AppSettings.serializer(), saved).skin)
+        }
+    }
+
     @Test fun settingsFromOlderVersionsStillLoad() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         // As saved by 1.3: no profile fields yet.
