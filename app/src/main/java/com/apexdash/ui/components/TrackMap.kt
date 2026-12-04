@@ -37,6 +37,7 @@ import com.apexdash.core.model.Zone
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.Palette
 import com.apexdash.ui.theme.u
+import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
@@ -75,7 +76,10 @@ class MapFit(
     }
 
     companion object {
-        fun compute(views: List<PathView>, w: Float, h: Float, pad: Float, rotate: Boolean, minSpanM: Float = 150f): MapFit? {
+        fun compute(
+            views: List<PathView>, w: Float, h: Float, pad: Float, rotate: Boolean, minSpanM: Float = 150f,
+            alongLongSide: Boolean = false,
+        ): MapFit? {
             var n = 0
             var sx = 0.0
             var sy = 0.0
@@ -94,6 +98,8 @@ class MapFit(
                     cxx += dx * dx; cyy += dy * dy; cxy += dx * dy
                 }
                 theta = -(0.5 * atan2(2 * cxy, cxx - cyy)).toFloat()
+                // That lays the long axis across; in a tall box, stand it up instead.
+                if (alongLongSide && h > w) theta += (PI / 2).toFloat()
             }
             val c = cos(theta)
             val s = sin(theta)
@@ -137,6 +143,8 @@ fun TrackMap(
     model: MapModel,
     modifier: Modifier = Modifier,
     rotateToFit: Boolean = model.reference != null,
+    /** When rotating to fit, run the track's long axis along the box's long side (upright in a tall box). */
+    alongLongSide: Boolean = false,
     highlight: IntRange? = null,
     cursor: Vec2? = null,
     onTap: ((Vec2, Double) -> Unit)? = null,
@@ -163,7 +171,7 @@ fun TrackMap(
         val views = listOfNotNull(model.reference, model.history, model.path).filter { it.count > 0 }
         val fit = MapFit.compute(
             if (model.reference != null) listOfNotNull(model.reference, model.path) else views,
-            size.width, size.height, pad = 28f * (lineW.toPx() / 5f), rotate = rotateToFit,
+            size.width, size.height, pad = 28f * (lineW.toPx() / 5f), rotate = rotateToFit, alongLongSide = alongLongSide,
         ) ?: return@Canvas
         holder.fit = fit
         val lw = lineW.toPx()

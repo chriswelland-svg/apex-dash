@@ -229,7 +229,7 @@ internal fun CornerStatsWidget(ctx: WidgetContext, modifier: Modifier) {
     val gi = ctx.state.gInfo
     Tile(modifier, label = "CORNER STATS") {
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.u)) {
-            MiniStat("CORNERS", gi.corners.toString(), null, Modifier.weight(0.8f).fillMaxHeight(), fitAs = "888")
+            MiniStat("CORNERS", gi.corners.toString(), null, Modifier.weight(1f).fillMaxHeight(), fitAs = "888")
             MiniStat("AVERAGE", gi.avgCornerG?.let { Fmt.g(it) } ?: "—", "G", Modifier.weight(1f).fillMaxHeight(), fitAs = "0.00")
             MiniStat(
                 "BEST", if (gi.corners > 0) Fmt.g(gi.bestCornerG) else "—", "G", Modifier.weight(1f).fillMaxHeight(),

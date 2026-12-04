@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +51,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.tan
 
 /**
  * Wall-clock time: satellite time while there's a fix (so it's right even if the head unit's
@@ -151,10 +153,10 @@ internal fun TripComputerWidget(ctx: WidgetContext, modifier: Modifier) {
 @Composable
 private fun TripCell(i: Int, trip: TripInfo, units: UnitSystem, m: Modifier) {
     when (i) {
-        0 -> MiniStat("TRIP", Fmt.distance(trip.distanceM, units), Fmt.distanceUnit(units), m, fitAs = "188.8")
-        1 -> MiniStat("DRIVE TIME", Fmt.duration(trip.durationMs), null, m, fitAs = "0:00:00")
-        2 -> MiniStat("AVERAGE", Fmt.speed(trip.avgMovingMps, units).toString(), Fmt.speedUnit(units), m, fitAs = "188")
-        else -> MiniStat("TOP SPEED", Fmt.speed(trip.maxSpeedMps, units).toString(), Fmt.speedUnit(units), m, fitAs = "188")
+        0 -> MiniStat("TRIP", Fmt.distance(trip.distanceM, units), Fmt.distanceUnit(units), m, fitAs = "188.8", top = true)
+        1 -> MiniStat("DRIVE TIME", Fmt.duration(trip.durationMs), null, m, fitAs = "0:00:00", top = true)
+        2 -> MiniStat("AVERAGE", Fmt.speed(trip.avgMovingMps, units).toString(), Fmt.speedUnit(units), m, fitAs = "188", top = true)
+        else -> MiniStat("TOP SPEED", Fmt.speed(trip.maxSpeedMps, units).toString(), Fmt.speedUnit(units), m, fitAs = "188", top = true)
     }
 }
 
@@ -191,46 +193,69 @@ internal fun ClimbWidget(ctx: WidgetContext, modifier: Modifier) {
             perMin > 0 -> "UP $rounded $unit"
             else -> "DOWN $rounded $unit"
         }
-    } ?: "NEEDS A STEADY RUN"
-    Tile(modifier, label = "GRADIENT", labelRight = "APPROX.", labelRightColor = p.label) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val d = LocalDims.current
-            val wU = maxWidth.value / d.scale
-            val hU = maxHeight.value / d.scale
-            val iconW = min(hU * 1.1f, wU * 0.34f)
-            val subSize = (hU * 0.14f).coerceIn(13f, 19f)
-            val size = fitNumber("+88", "%", wU - iconW - 14f, hU - subSize - 10f)
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Slope(grade, color, Modifier.width(iconW.u).fillMaxHeight(0.6f))
-                HSpace(14f)
-                Column {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Numeric(gradeText, size, color = color)
-                        if (grade != null) {
-                            HSpace(max(3f, size * 0.04f))
-                            DText("%", max(13f, size * 0.3f), Modifier.padding(bottom = (size * 0.08f).u), p.label, FontWeight.SemiBold)
-                        }
+    } ?: "WAITING FOR GPS"
+    val d = LocalDims.current
+    BoxWithConstraints(modifier) {
+        // "APPROX." only where the title row has room for it next to GRADIENT.
+        val roomy = maxWidth.value / d.scale >= 230f
+        Tile(Modifier.fillMaxSize(), label = "GRADIENT", labelRight = if (roomy) "APPROX." else null, labelRightColor = p.label) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val wU = maxWidth.value / d.scale
+                val hU = maxHeight.value / d.scale
+                val subSize0 = (hU * 0.14f).coerceIn(13f, 19f)
+                // The road drawing only where it still leaves the climb line room to read in full.
+                val iconW = min(hU * 1.1f, wU * 0.34f)
+                val showRoad = wU - iconW - 14f >= CLIMB_SAMPLE.length * subSize0 * CLIMB_EM
+                val textW = if (showRoad) wU - iconW - 14f else wU
+                val subSize = min(subSize0, textW / (CLIMB_SAMPLE.length * CLIMB_EM)).coerceAtLeast(12f)
+                val size = fitNumber("+88", "%", textW, hU - subSize - 10f)
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    if (showRoad) {
+                        Slope(grade, color, Modifier.width(iconW.u).fillMaxHeight(0.7f))
+                        HSpace(14f)
                     }
-                    VSpace(6f)
-                    DText(climbText, subSize, color = p.textDim, weight = FontWeight.SemiBold, tracking = 0.04f)
+                    Column {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Numeric(gradeText, size, color = color)
+                            if (grade != null) {
+                                HSpace(max(3f, size * 0.04f))
+                                DText("%", max(13f, size * 0.3f), Modifier.padding(bottom = (size * 0.08f).u), p.label, FontWeight.SemiBold)
+                            }
+                        }
+                        VSpace(6f)
+                        DText(climbText, subSize, color = p.textDim, weight = FontWeight.SemiBold, tracking = 0.04f)
+                    }
                 }
             }
         }
     }
 }
 
-/** A hillside whose slope follows [gradePct] (three times steeper than life, up to 35 degrees). */
+/** The longest usual climb line, for sizing. */
+private const val CLIMB_SAMPLE = "DOWN 100 FT/MIN"
+
+/** Rough width of one character of the climb line, in ems. */
+private const val CLIMB_EM = 0.5f
+
+/**
+ * The road seen side-on: it tilts about its middle to follow [gradePct] (four times steeper than
+ * life, so a few percent shows), over a dashed level line, with the ground shaded under it and the
+ * car as a dot in the middle.
+ */
 @Composable
 private fun Slope(gradePct: Double?, color: Color, modifier: Modifier) {
     val p = LocalPalette.current
+    val roadDp = 5.u
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val angle = atan((gradePct ?: 0.0) / 100.0 * 3.0).coerceIn(-0.61, 0.61)
-        val rise = (kotlin.math.tan(angle) * w).toFloat().coerceIn(-h, h)
-        val baseY = if (rise >= 0) h else h + rise
-        val left = Offset(0f, baseY)
-        val right = Offset(w, baseY - rise)
+        val cy = h * 0.5f
+        val road = roadDp.toPx()
+        val angle = atan((gradePct ?: 0.0) / 100.0 * 4.0)
+        // Half the rise across the drawing, kept inside it.
+        val half = (tan(angle) * w / 2).toFloat().coerceIn(-(cy - road), cy - road)
+        val left = Offset(0f, cy + half)
+        val right = Offset(w, cy - half)
         val ground = Path().apply {
             moveTo(left.x, left.y)
             lineTo(right.x, right.y)
@@ -238,9 +263,11 @@ private fun Slope(gradePct: Double?, color: Color, modifier: Modifier) {
             lineTo(0f, h)
             close()
         }
-        drawPath(ground, color.copy(alpha = 0.22f))
-        drawLine(color, left, right, h * 0.07f, StrokeCap.Round)
-        drawLine(p.tileBorder, Offset(0f, h), Offset(w, h), 2f)
+        drawPath(ground, color.copy(alpha = 0.16f))
+        drawLine(p.label.copy(alpha = 0.5f), Offset(0f, cy), Offset(w, cy), 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+        drawLine(color, left, right, road, StrokeCap.Round)
+        drawCircle(p.tile, road * 1.9f, Offset(w / 2, cy))
+        drawCircle(color, road * 1.3f, Offset(w / 2, cy))
     }
 }
 
@@ -329,10 +356,8 @@ internal fun OdometerWidget(ctx: WidgetContext, modifier: Modifier) {
     val total = ctx.odometer.distanceM + live
     val shown = floor(if (ctx.units == UnitSystem.IMPERIAL) total / M_PER_MILE else total / 1000.0).toLong()
     val drives = ctx.odometer.drives
-    val sub = when {
-        drives == 0 && live == 0.0 -> "NO SAVED DRIVES YET"
-        live > 0 -> "$drives SAVED + THIS DRIVE"
-        else -> "$drives ${if (drives == 1) "DRIVE" else "DRIVES"}"
-    }
+    // Saved drives, plus this one while it's being recorded.
+    val counted = drives + if (live > 0) 1 else 0
+    val sub = if (counted == 0) "NO DRIVES YET" else "$counted ${if (counted == 1) "DRIVE" else "DRIVES"}"
     ValueTile("ODOMETER", shown.toString(), Fmt.distanceUnit(ctx.units), modifier, fitAs = "888888", sub = sub)
 }

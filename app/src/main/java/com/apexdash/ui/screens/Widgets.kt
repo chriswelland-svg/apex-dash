@@ -234,6 +234,12 @@ fun WidgetMiniature(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
 /** Room left under a number for a stacked unit line, for the first sizing pass. */
 private const val STACKED_UNIT_SPACE = 40f
 
+/** Rough width of one letter of a [Label] (spaced-out capitals), in ems, for sizing labels to fit. */
+private const val LABEL_EM = 0.68f
+
+/** Rough width of one character of a list note, in ems. */
+private const val NOTE_EM = 0.55f
+
 /**
  * The size (design units, before the skin's correction) that makes [sample] fill [wU] x [hU]:
  * as tall as the space allows, unless it would run out of width first.
@@ -260,7 +266,8 @@ internal fun fitWord(word: String, wU: Float, hU: Float): Float {
 
 /**
  * One labelled number in a widget that shows several: the number fills the space it's given,
- * with [sub] and [note] as small lines under it.
+ * with [sub] and [note] as small lines under it. With [top], it sits at the top of its space
+ * instead of in the middle, so the labels of a row of them line up whatever their numbers' sizes.
  */
 @Composable
 internal fun MiniStat(
@@ -274,18 +281,20 @@ internal fun MiniStat(
     subColor: Color = LocalPalette.current.textDim,
     note: String? = null,
     align: Alignment.Horizontal = Alignment.Start,
+    top: Boolean = false,
 ) {
     val p = LocalPalette.current
     BoxWithConstraints(modifier) {
         val d = LocalDims.current
         val wU = maxWidth.value / d.scale
         val hU = maxHeight.value / d.scale
-        val labelSize = (hU * 0.15f).coerceIn(13f, 18f)
+        // Small enough for the whole label to fit across (labels are spaced-out capitals).
+        val labelSize = min((hU * 0.15f).coerceIn(13f, 18f), wU / (label.length.coerceAtLeast(1) * LABEL_EM)).coerceAtLeast(11f)
         val subSize = (hU * 0.14f).coerceIn(13f, 17f)
         val reserved = labelSize + 6f + (if (sub != null) subSize + 6f else 0f) + (if (note != null) subSize + 4f else 0f)
         val sample = if (fitAs.length >= value.length) fitAs else value
         val size = fitNumber(sample, unit, wU, hU - reserved)
-        Column(Modifier.fillMaxSize(), horizontalAlignment = align, verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = align, verticalArrangement = if (top) Arrangement.Top else Arrangement.Center) {
             Label(label, size = labelSize)
             VSpace(4f)
             Row(verticalAlignment = Alignment.Bottom) {
@@ -342,23 +351,30 @@ internal fun ListTile(
             } else {
                 val n = rows.size.coerceAtMost(max(1, (hU / minRowH).toInt()))
                 val shown = rows.take(n)
-                val rowH = hU / n
-                val hasNote = shown.any { it.note != null }
+                // Rows share the height, but a short list stays at the top instead of spreading out.
+                val rowH = min(hU / n, minRowH * 2.2f)
+                val noteChars = shown.maxOf { it.note?.length ?: 0 }
                 val widest = shown.maxBy { it.value.length + (it.unit?.length ?: 0) }
-                val valueSize = fitNumber(widest.value, widest.unit, wU * (if (hasNote) 0.46f else 0.6f), rowH * 0.7f).coerceAtMost(rowH * 0.62f)
+                fun valueFit(budget: Float) = fitNumber(widest.value, widest.unit, budget, rowH * 0.7f).coerceAtMost(rowH * 0.62f)
+                var valueSize = valueFit(wU * (if (noteChars > 0) 0.46f else 0.6f))
+                // Notes ("BEST 4.87", "154 KM/H") get the width their longest needs, within reason: the
+                // numbers make room, and the notes shrink a little if that's still not enough.
+                val noteW = if (noteChars == 0) 0f else (noteChars * max(13f, valueSize * 0.42f) * NOTE_EM).coerceIn(wU * 0.2f, wU * 0.32f)
+                if (noteW > wU * 0.2f) valueSize = valueFit(wU * 0.66f - noteW)
+                val noteSize = if (noteChars == 0) 13f else min(max(13f, valueSize * 0.42f), noteW / (noteChars * NOTE_EM)).coerceAtLeast(11f)
                 val nameSize = (valueSize * 0.42f).coerceIn(14f, 24f)
                 Column(Modifier.fillMaxSize()) {
                     for (r in shown) {
-                        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.height(rowH.u).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             DText(r.name, nameSize, Modifier.weight(1f), p.label, FontWeight.SemiBold, tracking = 0.06f)
                             Numeric(r.value, valueSize, color = r.valueColor ?: p.text)
                             if (r.unit != null) {
                                 HSpace(4f)
                                 DText(r.unit, max(13f, valueSize * 0.3f), color = p.label, weight = FontWeight.SemiBold)
                             }
-                            if (hasNote) {
-                                Box(Modifier.width((wU * 0.2f).u), contentAlignment = Alignment.CenterEnd) {
-                                    if (r.note != null) DText(r.note, max(13f, valueSize * 0.42f), color = r.noteColor ?: p.textDim, weight = FontWeight.Bold)
+                            if (noteChars > 0) {
+                                Box(Modifier.width(noteW.u), contentAlignment = Alignment.CenterEnd) {
+                                    if (r.note != null) DText(r.note, noteSize, color = r.noteColor ?: p.textDim, weight = FontWeight.Bold)
                                 }
                             }
                         }

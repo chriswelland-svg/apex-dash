@@ -46,7 +46,7 @@ internal fun TrackMapWidget(ctx: WidgetContext, modifier: Modifier) {
             if (ctx.map.path.count < 2) {
                 DText("Your line draws here as you drive", 18f, Modifier.align(Alignment.Center), p.faint, FontWeight.SemiBold, maxLines = 2)
             }
-            TrackMap(ctx.map, Modifier.fillMaxSize())
+            TrackMap(ctx.map, Modifier.fillMaxSize(), alongLongSide = true)
         }
     }
 }
