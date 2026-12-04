@@ -131,11 +131,13 @@ private fun Rail(
     val livery = LocalSkin.current.livery
     val unit = 1.u
     // On a painted rail everything on it takes the rail's own colours: dark lettering on the
-    // bodywork, a pale plate for the selected tab, darker status lights, a stripe-coloured wordmark.
+    // bodywork (highlights too, since orange doesn't read on powder blue; the stripe carries the
+    // orange), a pale plate for the selected tab, darker status lights, a stripe-coloured wordmark.
     val onRail = if (!livery) p else {
         fun ink(c: Color) = lerp(c, p.railText, 0.4f)
         p.copy(
             text = p.railText, textDim = p.railText, label = p.railLabel, tileHi = p.railHi,
+            accent = p.railText, onAccent = p.railHi,
             faint = p.railLabel.copy(alpha = 0.45f),
             green = ink(p.green), amber = ink(p.amber), red = ink(p.red), blue = ink(p.blue),
             ledLow = p.pinstripe, ledMid = p.stripe, ledHigh = p.pinstripe,
