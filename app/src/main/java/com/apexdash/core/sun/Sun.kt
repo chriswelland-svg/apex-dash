@@ -27,5 +27,39 @@ object Sun {
     /** Night once the sun is a little below the horizon (civil dusk), so the dash dims as headlights go on. */
     fun isNight(utcMs: Long, lat: Double, lon: Double): Boolean = elevationDeg(utcMs, lat, lon) < -2.0
 
+    /** The next sunrise or sunset after [utcMs]: when, and which. */
+    data class Event(val utcMs: Long, val sunset: Boolean)
+
+    /**
+     * The next time the sun's upper edge crosses the horizon (elevation -0.833 degrees, which
+     * allows for refraction): a sunset if it's up now, a sunrise if it's down. Found by stepping
+     * forward 10 minutes at a time and then halving to within 15 seconds. Null where the sun
+     * doesn't rise or set in the next 36 hours (polar summer or winter).
+     */
+    fun nextEvent(utcMs: Long, lat: Double, lon: Double): Event? {
+        fun above(t: Long) = elevationDeg(t, lat, lon) > HORIZON_DEG
+        val upNow = above(utcMs)
+        var lo = utcMs
+        var hi = utcMs
+        var found = false
+        while (hi - utcMs < 36 * 3_600_000L) {
+            hi += STEP_MS
+            if (above(hi) != upNow) {
+                found = true
+                break
+            }
+            lo = hi
+        }
+        if (!found) return null
+        while (hi - lo > 15_000L) {
+            val mid = (lo + hi) / 2
+            if (above(mid) == upNow) lo = mid else hi = mid
+        }
+        return Event(hi, sunset = upNow)
+    }
+
+    private const val HORIZON_DEG = -0.833
+    private const val STEP_MS = 10 * 60_000L
+
     private fun norm360(d: Double) = ((d % 360) + 360) % 360
 }

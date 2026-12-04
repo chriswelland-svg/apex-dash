@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -27,10 +28,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apexdash.core.Fmt
 import com.apexdash.core.UnitSystem
+import com.apexdash.core.analysis.Records
 import com.apexdash.core.engine.DashState
 import com.apexdash.core.engine.GpsStatus
+import com.apexdash.core.engine.MapModel
 import com.apexdash.core.model.GSource
 import com.apexdash.data.LedMode
+import com.apexdash.data.PerfBook
 import com.apexdash.data.WidgetGrid
 import com.apexdash.data.WidgetType
 import com.apexdash.ui.components.DText
@@ -53,15 +57,24 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Totals over every saved drive (demo drives don't count), for the odometer. */
+data class Odometer(val distanceM: Double = 0.0, val drives: Int = 0)
+
 /** Everything a widget can draw from. */
 class WidgetContext(
     val state: DashState,
     val units: UnitSystem,
     val hold: Boolean,
     val clock: StateFlow<Long>,
-    val music: MusicUi?,
     val ledMode: LedMode,
     val ledMaxSpeedMps: Double,
+    /** The live map: this drive's line, the track's timing lines and the car. */
+    val map: MapModel = MapModel.EMPTY,
+    /** All-time bests from saved drives; null while they're still being worked out. */
+    val records: Records? = null,
+    /** Drag timer results (the demo's own while the demo drive runs). */
+    val perf: PerfBook = PerfBook(),
+    val odometer: Odometer = Odometer(),
     val onResetG: () -> Unit,
 )
 
@@ -148,17 +161,8 @@ fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
         WidgetType.LATERAL_BAR -> Scaled(238f, 250f, modifier) { LateralBarTile(gi, hold, Modifier.fillMaxSize()) }
         WidgetType.HEADING -> Scaled(290f, 300f, modifier) { HeadingTile(s, Modifier.fillMaxSize()) }
         WidgetType.LAP -> LapWidget(ctx, modifier)
-        WidgetType.MUSIC -> {
-            val m = ctx.music
-            if (m != null) {
-                Scaled(290f, 280f, modifier) { MusicTile(m, Modifier.fillMaxSize()) }
-            } else {
-                Tile(modifier, label = "NOW PLAYING") {
-                    VSpace(8f)
-                    DText("Music is hidden in Setup > Music on Drive screen.", 18f, color = p.textDim, weight = FontWeight.Medium, maxLines = 3)
-                }
-            }
-        }
+        // Retired: saved pages have it swapped for a trip computer before they're drawn.
+        WidgetType.MUSIC, WidgetType.TRIP_COMPUTER -> TripComputerWidget(ctx, modifier)
         WidgetType.TRIP -> ValueTile("TRIP", Fmt.distance(s.trip.distanceM, units), Fmt.distanceUnit(units), modifier, fitAs = "188.8")
         WidgetType.DRIVE_TIME -> ValueTile("DRIVE TIME", Fmt.duration(s.trip.durationMs), null, modifier, fitAs = "0:00:00")
         WidgetType.AVG_SPEED -> ValueTile("AVERAGE", Fmt.speed(s.trip.avgMovingMps, units).toString(), Fmt.speedUnit(units), modifier, fitAs = "188")
@@ -166,10 +170,32 @@ fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
         WidgetType.PEAK_G -> ValueTile("PEAK G", Fmt.g(s.peak.combined), null, modifier, valueColor = p.accent, fitAs = "0.00")
         WidgetType.ALTITUDE -> ValueTile("ALTITUDE", s.altitudeM?.let { Fmt.altitude(it, units).toString() } ?: "—", Fmt.altitudeUnit(units), modifier, fitAs = "8888")
         WidgetType.LED_BAR -> LedWidget(ctx, modifier)
+        WidgetType.GRIP_USED -> GripUsedWidget(ctx, modifier)
+        WidgetType.G_NEEDLE -> GNeedleWidget(ctx, modifier)
+        WidgetType.DRIVING_STATE -> DrivingStateWidget(ctx, modifier)
+        WidgetType.G_RECORDS -> GRecordsWidget(ctx, modifier)
+        WidgetType.CORNER_STATS -> CornerStatsWidget(ctx, modifier)
+        WidgetType.TRACK_MAP -> TrackMapWidget(ctx, modifier)
+        WidgetType.DELTA_BAR -> DeltaBarWidget(ctx, modifier)
+        WidgetType.SECTORS -> SectorsWidget(ctx, modifier)
+        WidgetType.LAST_BEST -> LastBestWidget(ctx, modifier)
+        WidgetType.IDEAL_LAP -> IdealLapWidget(ctx, modifier)
+        WidgetType.LAP_LIST -> LapListWidget(ctx, modifier)
+        WidgetType.DRAG_TIMER -> DragTimerWidget(ctx, modifier)
+        WidgetType.PERSONAL_BESTS -> PersonalBestsWidget(ctx, modifier)
+        WidgetType.ROLLING_TIMES -> RollingTimesWidget(ctx, modifier)
+        WidgetType.ANALOG_SPEEDO -> AnalogSpeedoWidget(ctx, modifier)
+        WidgetType.SPEED_ARC -> SpeedArcWidget(ctx, modifier)
+        WidgetType.COMPASS_ROSE -> CompassRoseWidget(ctx, modifier)
+        WidgetType.CLOCK -> ClockWidget(ctx, modifier)
+        WidgetType.SUNSET -> SunsetWidget(ctx, modifier)
+        WidgetType.CLIMB -> ClimbWidget(ctx, modifier)
+        WidgetType.GPS_SIGNAL -> GpsSignalWidget(ctx, modifier)
+        WidgetType.ODOMETER -> OdometerWidget(ctx, modifier)
     }
 }
 
-private fun side(lat: Double): String? = when {
+internal fun side(lat: Double): String? = when {
     lat > 0.05 -> "RIGHT"
     lat < -0.05 -> "LEFT"
     else -> null
@@ -208,15 +234,21 @@ fun WidgetMiniature(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
 /** Room left under a number for a stacked unit line, for the first sizing pass. */
 private const val STACKED_UNIT_SPACE = 40f
 
+/** Rough width of one letter of a [Label] (spaced-out capitals), in ems, for sizing labels to fit. */
+private const val LABEL_EM = 0.68f
+
+/** Rough width of one character of a list note, in ems. */
+private const val NOTE_EM = 0.55f
+
 /**
  * The size (design units, before the skin's correction) that makes [sample] fill [wU] x [hU]:
  * as tall as the space allows, unless it would run out of width first.
  */
-private fun fitNumber(sample: String, unit: String?, wU: Float, hU: Float): Float {
+internal fun fitNumber(sample: String, unit: String?, wU: Float, hU: Float): Float {
     var ems = 0f
     for (ch in sample) ems += when {
         ch.isDigit() -> 0.54f
-        ch == '.' || ch == ':' -> 0.27f
+        ch == '.' || ch == ':' || ch == ',' -> 0.27f
         ch == ' ' -> 0.25f
         else -> 0.62f
     }
@@ -226,6 +258,136 @@ private fun fitNumber(sample: String, unit: String?, wU: Float, hU: Float): Floa
     return min(byWidth, byHeight).coerceIn(18f, 420f)
 }
 
+/** Like [fitNumber] for a word in capitals (wider letters, a little tracking), smallest 14. */
+internal fun fitWord(word: String, wU: Float, hU: Float): Float {
+    val ems = word.sumOf { if (it == ' ') 0.3 else 0.72 }.toFloat().coerceAtLeast(1f)
+    return min(wU * 0.94f / ems, hU * 0.85f).coerceIn(14f, 260f)
+}
+
+/**
+ * One labelled number in a widget that shows several: the number fills the space it's given,
+ * with [sub] and [note] as small lines under it. With [top], it sits at the top of its space
+ * instead of in the middle, so the labels of a row of them line up whatever their numbers' sizes.
+ */
+@Composable
+internal fun MiniStat(
+    label: String,
+    value: String,
+    unit: String?,
+    modifier: Modifier,
+    valueColor: Color = LocalPalette.current.text,
+    fitAs: String = value,
+    sub: String? = null,
+    subColor: Color = LocalPalette.current.textDim,
+    note: String? = null,
+    align: Alignment.Horizontal = Alignment.Start,
+    top: Boolean = false,
+) {
+    val p = LocalPalette.current
+    BoxWithConstraints(modifier) {
+        val d = LocalDims.current
+        val wU = maxWidth.value / d.scale
+        val hU = maxHeight.value / d.scale
+        // Small enough for the whole label to fit across (labels are spaced-out capitals).
+        val labelSize = min((hU * 0.15f).coerceIn(13f, 18f), wU / (label.length.coerceAtLeast(1) * LABEL_EM)).coerceAtLeast(11f)
+        val subSize = (hU * 0.14f).coerceIn(13f, 17f)
+        // At the top, a little air under the panel's title (the same for every cell of a row).
+        val topGap = if (top) hU * 0.06f else 0f
+        val reserved = topGap + labelSize + 6f + (if (sub != null) subSize + 6f else 0f) + (if (note != null) subSize + 4f else 0f)
+        val sample = if (fitAs.length >= value.length) fitAs else value
+        val size = fitNumber(sample, unit, wU, hU - reserved)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = align, verticalArrangement = if (top) Arrangement.Top else Arrangement.Center) {
+            if (top) VSpace(topGap)
+            Label(label, size = labelSize)
+            VSpace(4f)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Numeric(value, size, color = valueColor)
+                if (unit != null) {
+                    HSpace(max(3f, size * 0.05f))
+                    DText(unit, max(13f, size * 0.24f), Modifier.padding(bottom = (size * 0.08f).u), p.label, FontWeight.SemiBold, tracking = 0.08f)
+                }
+            }
+            if (sub != null) {
+                VSpace(4f)
+                DText(sub, subSize, color = subColor, weight = FontWeight.SemiBold, tracking = 0.04f)
+            }
+            if (note != null) {
+                VSpace(2f)
+                DText(note, subSize, color = p.label, weight = FontWeight.SemiBold, tracking = 0.04f)
+            }
+        }
+    }
+}
+
+/** One line of a [ListTile]: a name, a number (and unit) and an optional note after it. */
+internal class ListRow(
+    val name: String,
+    val value: String,
+    val unit: String? = null,
+    val valueColor: Color? = null,
+    val note: String? = null,
+    val noteColor: Color? = null,
+)
+
+/**
+ * A panel of lines sharing the height: the first rows that fit at a readable size, names on the
+ * left and numbers lined up on the right. With no rows it shows [empty].
+ */
+@Composable
+internal fun ListTile(
+    label: String,
+    rows: List<ListRow>,
+    modifier: Modifier,
+    labelRight: String? = null,
+    labelRightColor: Color? = null,
+    empty: String = "Nothing yet",
+    minRowH: Float = 40f,
+) {
+    val p = LocalPalette.current
+    Tile(modifier, label = label, labelRight = labelRight, labelRightColor = labelRightColor) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val d = LocalDims.current
+            val wU = maxWidth.value / d.scale
+            val hU = maxHeight.value / d.scale
+            if (rows.isEmpty()) {
+                DText(empty, 19f, Modifier.align(Alignment.CenterStart), p.textDim, FontWeight.Medium, maxLines = 3)
+            } else {
+                val n = rows.size.coerceAtMost(max(1, (hU / minRowH).toInt()))
+                val shown = rows.take(n)
+                // Rows share the height, but a short list stays at the top instead of spreading out.
+                val rowH = min(hU / n, minRowH * 2.2f)
+                val noteChars = shown.maxOf { it.note?.length ?: 0 }
+                val widest = shown.maxBy { it.value.length + (it.unit?.length ?: 0) }
+                fun valueFit(budget: Float) = fitNumber(widest.value, widest.unit, budget, rowH * 0.7f).coerceAtMost(rowH * 0.62f)
+                var valueSize = valueFit(wU * (if (noteChars > 0) 0.46f else 0.6f))
+                // Notes ("BEST 4.87", "154 KM/H") get the width their longest needs, within reason: the
+                // numbers make room, and the notes shrink a little if that's still not enough.
+                val noteW = if (noteChars == 0) 0f else (noteChars * max(13f, valueSize * 0.42f) * NOTE_EM).coerceIn(wU * 0.2f, wU * 0.32f)
+                if (noteW > wU * 0.2f) valueSize = valueFit(wU * 0.66f - noteW)
+                val noteSize = if (noteChars == 0) 13f else min(max(13f, valueSize * 0.42f), noteW / (noteChars * NOTE_EM)).coerceAtLeast(11f)
+                val nameSize = (valueSize * 0.42f).coerceIn(14f, 24f)
+                Column(Modifier.fillMaxSize()) {
+                    for (r in shown) {
+                        Row(Modifier.height(rowH.u).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            DText(r.name, nameSize, Modifier.weight(1f), p.label, FontWeight.SemiBold, tracking = 0.06f)
+                            Numeric(r.value, valueSize, color = r.valueColor ?: p.text)
+                            if (r.unit != null) {
+                                HSpace(4f)
+                                DText(r.unit, max(13f, valueSize * 0.3f), color = p.label, weight = FontWeight.SemiBold)
+                            }
+                            if (noteChars > 0) {
+                                Box(Modifier.width(noteW.u), contentAlignment = Alignment.CenterEnd) {
+                                    if (r.note != null) DText(r.note, noteSize, color = r.noteColor ?: p.textDim, weight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
  * A panel with one big number that sizes itself to the panel: [fitAs] is the widest value it
  * should leave room for (so the digits don't jump size as the value changes). With [stackUnit],
@@ -233,7 +395,7 @@ private fun fitNumber(sample: String, unit: String?, wU: Float, hU: Float): Floa
  * the Drive page shows MPH.
  */
 @Composable
-private fun ValueTile(
+internal fun ValueTile(
     label: String,
     value: String,
     unit: String?,

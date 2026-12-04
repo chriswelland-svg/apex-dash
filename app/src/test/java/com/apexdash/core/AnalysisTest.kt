@@ -4,6 +4,7 @@ import com.apexdash.core.analysis.DriveSummary
 import com.apexdash.core.analysis.GSpot
 import com.apexdash.core.analysis.RecordKind
 import com.apexdash.core.analysis.Records
+import com.apexdash.core.engine.GpsLock
 import com.apexdash.core.engine.ReplayModel
 import com.apexdash.core.engine.TelemetryEngine
 import com.apexdash.core.gforce.GStats
@@ -15,6 +16,7 @@ import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.storage.Sample
 import com.apexdash.core.voice.Callouts
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -150,5 +152,24 @@ class AnalysisTest {
         assertEquals("Quarter mile, 13.90 seconds at 101 miles per hour.", Callouts.perf(r(PerfKind.QUARTER_MILE, 13_900, 402.3, 45.0), false, UnitSystem.IMPERIAL))
         assertEquals("30 to 70, 4.87 seconds.", Callouts.perf(r(PerfKind.ROLL_30_70, 4870), false, UnitSystem.IMPERIAL))
         assertEquals("60 to 0 in 118 feet.", Callouts.perf(r(PerfKind.SIXTY_ZERO, 2900, 36.0), false, UnitSystem.IMPERIAL))
+    }
+
+    @Test fun greetsOnceAsTheGpsLocksOnNotAfterATunnel() {
+        assertEquals("Hello, Chris.", Callouts.greeting("Chris"))
+        assertEquals("Hello, Chris.", Callouts.greeting("  Chris "))
+        assertEquals("Hello.", Callouts.greeting(" "))
+
+        val lock = GpsLock()
+        val min = 60_000L
+        assertTrue("the first fix after Apex starts", lock.onFix(10_000))
+        assertFalse(lock.onFix(11_000))
+        // A two-minute tunnel: no second hello.
+        assertFalse(lock.onFix(11_000 + 2 * min))
+        // Parked out of signal for longer than the relock time: hello again.
+        assertTrue(lock.onFix(11_000 + 2 * min + GpsLock.RELOCK_MS))
+        assertFalse(lock.onFix(12_000 + 2 * min + GpsLock.RELOCK_MS))
+        // Apex restarted: the next fix is a lock again, however soon it comes.
+        lock.reset()
+        assertTrue(lock.onFix(13_000 + 2 * min + GpsLock.RELOCK_MS))
     }
 }

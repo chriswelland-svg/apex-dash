@@ -77,6 +77,12 @@ data class DashState(
     val imuState: ImuState = ImuState.NONE,
     val pendingGate: Boolean = false,
     val demo: Boolean = false,
+    /** Where the car is (for sunrise and sunset), or null before the first fix. */
+    val lat: Double? = null,
+    val lon: Double? = null,
+    /** Climb rate (m/s, up positive) and road gradient (%) from smoothed GPS altitude. */
+    val climbMps: Double? = null,
+    val gradePct: Double? = null,
 )
 
 /** Read-only view of a growing path. Arrays are append-only, so a view never changes under a reader. */

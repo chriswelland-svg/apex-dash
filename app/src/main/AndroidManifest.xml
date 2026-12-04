@@ -11,13 +11,6 @@
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
-    <!-- Lets the music tile show the player's name (apps with a media service). -->
-    <queries>
-        <intent>
-            <action android:name="android.media.browse.MediaBrowserService" />
-        </intent>
-    </queries>
-
     <application
         android:name=".ApexApp"
         android:allowBackup="false"
@@ -44,16 +37,5 @@
             android:name=".service.TelemetryService"
             android:exported="false"
             android:foregroundServiceType="location" />
-
-        <!-- Needed for "music access": reads which song is playing, nothing else. -->
-        <service
-            android:name=".service.MediaListenerService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
     </application>
 </manifest>

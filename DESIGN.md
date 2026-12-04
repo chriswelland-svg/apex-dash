@@ -66,11 +66,20 @@ can be renamed and reset to its starting layout).
 - **Resizing:** the selected widget has an orange grip in its bottom-right corner. The widget
   redraws at each new size as you pull. A neighbour in the way stops it at the nearest size that
   fits.
-- **Widgets:** 23, made from the built-in screens' own tiles so a custom page matches them exactly.
-  Number widgets size their digits to the slot (as tall as it allows unless they'd run out of
-  width, sized for their widest value so they don't jump). Richer tiles (pedal meters, steering,
-  G graph, music, heading, max G) scale as a whole from their natural size. The G ball takes the
-  largest circle that fits, and adds rings and the point cloud when big.
+- **Widgets:** 45 (1.6), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
+  They're made from the built-in screens' own tiles so a custom page matches them exactly. Number
+  widgets size their digits to the slot (as tall as it allows unless they'd run out of width,
+  sized for their widest value so they don't jump). Richer tiles (pedal meters, steering, G graph,
+  heading, max G, sectors) scale as a whole from their natural size. The G ball takes the largest
+  circle that fits, and adds rings and the point cloud when big. Round dials (G needle, analog
+  speedo, speed arc, grip ring, compass rose) take the largest circle their box allows while
+  keeping room under the hub for a readout, and their numbers thin out (every one, every other,
+  every fourth, then none) rather than overlap. Lists (laps, bests, rolling times) show as many
+  rows as fit at a readable size.
+- **The catalogue** is an enum (`WidgetType`) whose entries are never renamed or removed, since
+  saved pages store widgets by name and an unknown name would fail the whole settings file. A
+  retired widget stays in the enum, hidden from the picker, and is swapped on load: 1.6 turned
+  NOW PLAYING into a TRIP COMPUTER in the same spot (its smallest size fits inside music's).
 - **Editing:** hold a custom page for about 0.8 s (longer than a normal long press, and only while
   the finger stays still), or tap EDIT in the DRIVE menu. Widgets keep showing live data while you
   edit. The rail becomes the toolbar (+ ADD, UNDO up to 40 steps, NAME, RESET, DONE), so the page
@@ -96,18 +105,18 @@ colours keep their meaning (green gaining, red losing, purple best). Can be swit
 RETRO the teal numbers turn warm white, so it reads as a red VFD.
 
 **Start-up sweep**: as Apex opens (parked), everything runs to full scale and back over 1.8 s, like
-an instrument cluster at ignition. The LED strip and meters fill, the speed counts up to 160 mph,
-the G readouts to 1.50, the steering needle swings over and the G dot circles the dial. On
-RETRO every segment lights at the top of the sweep (the lamp test). Skipped if the car is already
-moving; can be switched off.
+an instrument cluster at ignition. It plays again when the GPS locks on: the first fix after Apex
+starts, or the first after the signal has been gone for 5 minutes (a garage, the head unit asleep),
+so a tunnel doesn't set it off. A lock that comes mid-sweep lets that sweep finish. The LED strip
+and meters fill, the speed counts up to 160 mph, the G readouts to 1.50, the steering needle swings
+over and the G dot circles the dial. On RETRO every segment lights at the top of the sweep (the lamp
+test). Skipped if the car is already moving; can be switched off.
 
 - **Drive**: huge speed; G circle with your grip shape, a 2-second tail and peak markers, and big
   G readouts with the direction spelled out (LEFT/RIGHT, BRAKING/ACCEL); heading with a sliding
-  compass tape; trip distance, drive time, average, max and peak G. LED strip = G-load (or
-  speed). The bottom-right panel is **Now playing** (artwork, song, previous / play-pause / next)
-  with altitude moved into the heading panel's header, or altitude if music is hidden. The buttons
-  send media keys, like a steering-wheel remote, so they work with any player. Showing the song
-  needs Android's notification access, which is only used to read the active media session.
+  compass tape; trip distance, drive time, average, max and peak G; altitude. LED strip = G-load
+  (or speed). From 1.3 to 1.5 a now-playing panel sat where altitude is. It came out in 1.6 (music
+  isn't played alongside Apex), and with it the notification-access permission it needed.
 - **G-Force**: the G screen. A large friction circle (felt-force convention: braking pushes the
   dot up) showing your **grip shape** (the convex outline around the most G reached in every
   direction this drive), a cloud of every point driven, quarter-G rings and axis maxima.
@@ -153,10 +162,12 @@ moving; can be switched off.
   G is cleaned exactly as on the G screen, so a record always matches a maximum you could have
   seen live. The grip-shape card draws the all-time shape with your first and latest drives over
   it, and a sparkline of peak G per drive.
-- **Voice**: Android text-to-speech on the navigation-guidance stream, asking music to duck while
-  it talks. Lap times, new bests and deltas (LAPS), plus drag, braking and rolling times (ALL).
+- **Voice**: Android text-to-speech on the navigation-guidance stream, asking other audio to duck
+  while it talks. Lap times, new bests and deltas (LAPS), plus drag, braking and rolling times (ALL).
   The phrases are written for speech: "Lap 3. 1 23.4. Plus 0.42." The same quiet rules as the
-  pop-ups apply, so rolling times during a launch or on track aren't read out.
+  pop-ups apply, so rolling times during a launch or on track aren't read out. The greeting
+  ("Hello, Chris.") is spoken as the GPS locks on, at the same moment as the sweep. It has its own
+  switch and name in Setup, separate from the callouts.
 - **Accessport logs**: pick the datalog CSV with the system file picker. It's parsed by column
   name (any monitor layout), then lined up with the drive by matching its Vehicle Speed to GPS
   speed: every offset is scored (1 s steps, then 0.05 s) with a fitted speed scale, so a speed
@@ -186,6 +197,7 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
                                 |  PerfTimer     -> drag + braking timers
                                 |  RollingTimer  -> 30-70, 40-60, 50-70, 60-100 mph pulls
                                 |  GStats        -> peak hold, grip shape, corners, braking, trace
+                                |  ClimbTracker  -> climb rate, road gradient
                                 |  TripComputer  -> distance, times, peaks
                                 v
         EngineHost (Android): drive start/stop, storage, tracks, pop-ups, night mode
@@ -199,7 +211,13 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
 - **Storage**: `files/sessions/<id>/samples.bin` (28 bytes per fix, append-only; readable to the
   last full record after a power cut) + `meta.json` checkpointed every 30 s. Tracks in
   `files/tracks/tracks.json`, with each track's best lap kept for cross-session delta.
-- **Night mode**: solar elevation from GPS position and time; switches below -2 deg (dusk).
+- **Night mode**: solar elevation from GPS position and time; switches below -2 deg (dusk). The
+  SUNSET widget finds the next sunset or sunrise by stepping forward 10 minutes at a time to where
+  the sun's top edge crosses the horizon (-0.833 deg, allowing for refraction), then halving the
+  step to within 15 s.
+- **Climb** (widget): GPS altitude wanders by metres from fix to fix, so climb rate and gradient
+  are least-squares slopes over the last 12 s: altitude against time, and against distance
+  driven. The gradient waits for 40 m of road, and both are labelled approximate.
 
 ## 4. Accuracy you can expect
 
@@ -219,7 +237,7 @@ app/src/main/java/com/apexdash/
   data/        settings, sessions, tracks, drag results, export
   sensors/     GPS, accelerometer, demo source
   service/     EngineHost (orchestration) + foreground TelemetryService
-  ui/          theme + skins, components (LED bar, G circle, compass, map, sectors), screens
+  ui/          theme + skins, components (LED bar, G circle, dials, compass, map, sectors), screens + widgets
 app/src/test/  engine tests against simulator ground truth + Paparazzi screenshots of every screen
 ```
 

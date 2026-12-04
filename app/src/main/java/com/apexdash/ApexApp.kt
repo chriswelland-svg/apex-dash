@@ -7,7 +7,6 @@ import com.apexdash.data.SessionStore
 import com.apexdash.data.SettingsStore
 import com.apexdash.data.TrackStore
 import com.apexdash.service.EngineHost
-import com.apexdash.service.NowPlayingSource
 import com.apexdash.service.Voice
 import java.io.File
 
@@ -22,8 +21,6 @@ class ApexApp : Application() {
         private set
     lateinit var records: RecordStore
         private set
-    lateinit var nowPlaying: NowPlayingSource
-        private set
     lateinit var voice: Voice
         private set
     lateinit var host: EngineHost
@@ -36,7 +33,6 @@ class ApexApp : Application() {
         tracks = TrackStore(File(filesDir, "tracks"))
         perf = PerfStore(File(filesDir, "perf.json"))
         records = RecordStore(File(filesDir, "records.json"), sessions)
-        nowPlaying = NowPlayingSource(this)
         host = EngineHost(this)
         voice = Voice(this) { host.showMessage("No voice engine on this head unit. Install Google Speech Services to hear callouts.") }
         records.start()

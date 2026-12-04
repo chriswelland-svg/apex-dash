@@ -49,6 +49,7 @@ class TelemetryEngine(
     private val zones = ZoneClassifier()
     private val trip = TripComputer()
     private val gstats = GStats()
+    private val climb = com.apexdash.core.physics.ClimbTracker()
     private val perf = PerfTimer(settings.rollout)
     private val rolling = RollingTimer()
     private val delta = DeltaTracker()
@@ -159,6 +160,7 @@ class TelemetryEngine(
         zones.observe(g, speedMps, dtS)
         zone = zones.classify(g, speedMps)
         trip.onFix(fix, speedMps)
+        climb.onFix(fix)
         for (r in perf.onFix(fix, speedMps, gpsHz) + rolling.onFix(fix.elapsedMs, speedMps, fix.utcMs, gpsHz)) {
             sessionPerf += r
             events += EngineEvent.Perf(r)
@@ -369,6 +371,7 @@ class TelemetryEngine(
         lapPath.clear()
         trail.clear()
         trip.reset()
+        climb.reset()
         gstats.reset()
         perf.reset()
         rolling.reset()
@@ -409,6 +412,10 @@ class TelemetryEngine(
             imuState = imu.state,
             pendingGate = pendingGate != null,
             demo = demo,
+            lat = f?.lat,
+            lon = f?.lon,
+            climbMps = climb.climbMps,
+            gradePct = climb.gradePct,
         )
     }
 

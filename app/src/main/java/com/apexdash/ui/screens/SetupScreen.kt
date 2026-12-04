@@ -31,6 +31,7 @@ import com.apexdash.core.UnitSystem
 import com.apexdash.core.engine.DashState
 import com.apexdash.core.model.Track
 import com.apexdash.core.physics.ImuState
+import com.apexdash.core.voice.Callouts
 import com.apexdash.data.AppSettings
 import com.apexdash.data.LedMode
 import com.apexdash.data.NightMode
@@ -63,8 +64,11 @@ class SetupActions(
     val recalibrateImu: () -> Unit,
     val exit: () -> Unit,
     val testVoice: () -> Unit = {},
-    val openMusicAccess: () -> Unit = {},
+    val testGreeting: () -> Unit = {},
 )
+
+/** The longest name the greeting takes. */
+private const val MAX_GREET_NAME = 20
 
 @Composable
 fun SetupScreen(
@@ -77,22 +81,26 @@ fun SetupScreen(
     version: String,
     actions: SetupActions,
     night: Boolean = false,
-    musicAccess: Boolean = false,
 ) {
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf<String?>(null) }
+    var naming by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.u)) {
             SkinPicker(settings.skin, night) { id -> actions.update { it.copy(skin = id) } }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("TRACK SCREEN COLORS", "Opening Track turns the dash red, like a race mode.", listOf("RED", "SKIN COLORS"),
                     if (settings.trackRed) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(trackRed = i == 0) } }
-                Setting("STARTUP SWEEP", "LEDs, needles and digits sweep up and back as Apex opens, like a cluster at ignition.", listOf("ON", "OFF"),
+                Setting("STARTUP SWEEP", "LEDs, needles and digits sweep up and back as Apex opens and as the GPS locks on.", listOf("ON", "OFF"),
                     if (settings.startupSweep) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(startupSweep = i == 0) } }
             }
+            GreetingSetting(settings, actions, onName = { naming = true }, modifier = Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 VoiceSetting(settings, actions, Modifier.weight(1f))
-                MusicSetting(settings, musicAccess, actions, Modifier.weight(1f))
+                Setting("DRIVE PROFILES", "Tap DRIVE to step through your profiles, hold it for the list. Hold a custom page to edit it. Swipe flips them too.",
+                    listOf("SWIPE ON", "SWIPE OFF"), if (settings.profileSwipe) 0 else 1, Modifier.weight(1f)) { i ->
+                    actions.update { it.copy(profileSwipe = i == 0) }
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("G READOUTS", "Hold each peak for 1.5 s so it's easy to read, or show live values.", listOf("HOLD PEAK", "LIVE"),
@@ -126,7 +134,7 @@ fun SetupScreen(
                 Setting("FULL SCREEN", "Hides the head unit's own bars. Swipe in from an edge to bring them back.", listOf("ON", "OFF"),
                     if (settings.immersive) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(immersive = i == 0) } }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
+            run {
                 val imuText = when {
                     !imuAvailable -> "This head unit has no motion sensor, so G-force comes from GPS. That works fine; it just updates once per GPS fix."
                     state.imuState == ImuState.READY -> "Motion sensor lined up with the car. G-force updates 50 times a second."
@@ -134,7 +142,7 @@ fun SetupScreen(
                     state.imuState == ImuState.LEARNING -> "Learning which way is forward. Accelerate and brake in a straight line a few times."
                     else -> "Park on level ground for a few seconds so it can find which way is down."
                 }
-                Tile(Modifier.weight(1f).height(SETTING_H.u), label = "MOTION SENSOR",
+                Tile(Modifier.fillMaxWidth().height(SETTING_H.u), label = "MOTION SENSOR",
                     labelRight = if (!imuAvailable) "NOT FOUND" else state.imuState.name, labelRightColor = if (state.imuState == ImuState.READY) p.green else p.label) {
                     VSpace(8f)
                     DText(imuText, 21f, color = p.textDim, weight = FontWeight.Medium, maxLines = 3)
@@ -144,10 +152,6 @@ fun SetupScreen(
                         Segmented(listOf("USE IT", "GPS ONLY"), if (settings.imuEnabled) 0 else 1, { i -> actions.update { it.copy(imuEnabled = i == 0) } }, Modifier.weight(1f))
                         DashButton("RESET", actions.recalibrateImu, height = 58f)
                     }
-                }
-                Setting("DRIVE PROFILES", "Tap DRIVE to step through your profiles, hold it for the list. Hold a custom page to edit it. Swipe flips them too.",
-                    listOf("SWIPE ON", "SWIPE OFF"), if (settings.profileSwipe) 0 else 1, Modifier.weight(1f)) { i ->
-                    actions.update { it.copy(profileSwipe = i == 0) }
                 }
             }
             Tile(Modifier.fillMaxWidth(), label = "SAVED TRACKS", labelRight = "${tracks.count { !it.demo }}") {
@@ -203,6 +207,20 @@ fun SetupScreen(
                 confirm = null
             }, onDismiss = { confirm = null })
         }
+        if (naming) {
+            RenameDialog(
+                settings.greetName,
+                onSave = { name ->
+                    actions.update { it.copy(greetName = name) }
+                    naming = false
+                },
+                onDismiss = { naming = false },
+                title = "Who should Apex greet?",
+                hint = "Your name as you'd like it said. Leave it empty for just \"Hello\".",
+                maxLength = MAX_GREET_NAME,
+                capitals = false,
+            )
+        }
     }
 }
 
@@ -251,7 +269,7 @@ private fun VoiceSetting(settings: AppSettings, actions: SetupActions, modifier:
     val p = LocalPalette.current
     Tile(modifier.height(SETTING_H.u), label = "VOICE CALLOUTS") {
         VSpace(8f)
-        DText("Reads out lap times (and drag and rolling times on ALL) over the music, like a sat-nav.", 21f,
+        DText("Reads out lap times (and drag and rolling times on ALL) through the car's speakers, like a sat-nav.", 21f,
             color = p.textDim, weight = FontWeight.Medium, maxLines = 2)
         Spacer(Modifier.weight(1f))
         VSpace(12f)
@@ -263,21 +281,19 @@ private fun VoiceSetting(settings: AppSettings, actions: SetupActions, modifier:
 }
 
 @Composable
-private fun MusicSetting(settings: AppSettings, access: Boolean, actions: SetupActions, modifier: Modifier) {
+private fun GreetingSetting(settings: AppSettings, actions: SetupActions, onName: () -> Unit, modifier: Modifier) {
     val p = LocalPalette.current
-    Tile(modifier.height(SETTING_H.u), label = "MUSIC ON DRIVE SCREEN", labelRight = if (access) "SONG SHOWN" else "SONG HIDDEN",
-        labelRightColor = if (access) p.green else p.label) {
+    val hello = Callouts.greeting(settings.greetName).removeSuffix(".")
+    Tile(modifier.height(SETTING_H.u), label = "VOICE GREETING") {
         VSpace(8f)
-        DText(
-            if (access) "Play and skip where altitude was. Android calls this notification access; Apex only reads what's playing."
-            else "Play and skip work already. Allow notification access to see the song (Apex only reads what's playing).",
-            21f, color = p.textDim, weight = FontWeight.Medium, maxLines = 2,
-        )
+        DText("Says \"$hello\" when the GPS locks on. NAME changes who it greets; TEST plays it.", 21f,
+            color = p.textDim, weight = FontWeight.Medium, maxLines = 2)
         Spacer(Modifier.weight(1f))
         VSpace(12f)
         Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
-            Segmented(listOf("SHOW", "HIDE"), if (settings.musicTile) 0 else 1, { i -> actions.update { it.copy(musicTile = i == 0) } }, Modifier.weight(1f))
-            if (!access) DashButton("ALLOW", actions.openMusicAccess, style = ButtonStyle.PRIMARY, height = 58f)
+            Segmented(listOf("ON", "OFF"), if (settings.greeting) 0 else 1, { i -> actions.update { it.copy(greeting = i == 0) } }, Modifier.weight(1f))
+            DashButton("NAME", onName, height = 58f)
+            DashButton("TEST", actions.testGreeting, height = 58f)
         }
     }
 }

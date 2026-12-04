@@ -13,7 +13,7 @@ object DriveProfiles {
     const val METRICS = "metrics"
 
     val builtIn: List<DriveProfile> = listOf(
-        DriveProfile(DRIVE, "DRIVE", "Speed, G ball, heading, music"),
+        DriveProfile(DRIVE, "DRIVE", "Speed, G ball, heading, altitude"),
         DriveProfile(G_FORCE, "G-FORCE", "Grip shape, peaks, last corner"),
         DriveProfile(METRICS, "METRICS", "Pedal meters, steering dial"),
     )

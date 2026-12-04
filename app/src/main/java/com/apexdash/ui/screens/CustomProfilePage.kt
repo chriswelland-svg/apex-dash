@@ -36,6 +36,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,12 +64,14 @@ import androidx.compose.ui.zIndex
 import com.apexdash.data.CustomLayouts
 import com.apexdash.data.CustomProfile
 import com.apexdash.data.PlacedWidget
+import com.apexdash.data.WidgetCategory
 import com.apexdash.data.WidgetGrid
 import com.apexdash.data.WidgetType
 import com.apexdash.ui.components.ButtonStyle
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.DashButton
 import com.apexdash.ui.components.Label
+import com.apexdash.ui.components.Segmented
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.VSpace
 import com.apexdash.ui.components.controlShape
@@ -426,8 +429,9 @@ private fun RailAction(label: String, onClick: () -> Unit, enabled: Boolean = tr
 
 /** Every widget as a live miniature at its usual size. Tap one to add it to the page. */
 @Composable
-fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () -> Unit) {
+fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () -> Unit, initial: WidgetCategory = WidgetCategory.G_FORCE) {
     val p = LocalPalette.current
+    var category by rememberSaveable { mutableStateOf(initial) }
     Box(
         Modifier
             .fillMaxSize()
@@ -451,13 +455,21 @@ fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () 
                 DashButton("CLOSE", onClose, style = ButtonStyle.GHOST, height = 54f)
             }
             VSpace(14f)
-            LazyVerticalGrid(
-                GridCells.Fixed(4),
-                Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.u),
-                verticalArrangement = Arrangement.spacedBy(10.u),
-            ) {
-                items(WidgetType.entries) { type -> WidgetCard(type, ctx) { onPick(type) } }
+            // One tab per kind of widget, so the list stays short enough to take in at a glance.
+            Segmented(
+                WidgetCategory.entries.map { it.title }, category.ordinal, { category = WidgetCategory.entries[it] },
+                Modifier.fillMaxWidth(), height = 56f, size = 19f,
+            )
+            VSpace(14f)
+            key(category) {
+                LazyVerticalGrid(
+                    GridCells.Fixed(4),
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.u),
+                    verticalArrangement = Arrangement.spacedBy(10.u),
+                ) {
+                    items(WidgetType.offered(category), key = { it.name }) { type -> WidgetCard(type, ctx) { onPick(type) } }
+                }
             }
         }
     }
@@ -483,14 +495,26 @@ private fun WidgetCard(type: WidgetType, ctx: WidgetContext, onClick: () -> Unit
     }
 }
 
-/** Naming a custom profile; the head unit's keyboard opens straight away. */
+/**
+ * Typing a short name: a custom profile's (in capitals, as it shows on the dash), or yours for the
+ * greeting (as typed, so the voice reads it as a name). The head unit's keyboard opens straight away.
+ */
 @Composable
-fun RenameDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+fun RenameDialog(
+    current: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = "Name this profile",
+    hint: String = "Up to ${CustomLayouts.MAX_NAME} letters. It shows in the DRIVE menu and as you switch to it.",
+    maxLength: Int = CustomLayouts.MAX_NAME,
+    capitals: Boolean = true,
+) {
     val p = LocalPalette.current
+    fun clean(s: String) = (if (capitals) s.uppercase() else s).take(maxLength)
     var text by remember { mutableStateOf(current) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val save = { onSave(text.trim().uppercase().take(CustomLayouts.MAX_NAME)) }
+    val save = { onSave(clean(text.trim())) }
     Box(
         Modifier
             .fillMaxSize()
@@ -499,18 +523,21 @@ fun RenameDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Uni
         contentAlignment = Alignment.TopCenter,
     ) {
         Tile(Modifier.padding(top = 70.u).width(640.u).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}, padH = 28f, padV = 24f) {
-            DText("Name this profile", 36f, color = p.text)
+            DText(title, 36f, color = p.text)
             VSpace(6f)
-            DText("Up to ${CustomLayouts.MAX_NAME} letters. It shows in the DRIVE menu and as you switch to it.", 19f, color = p.textDim, weight = FontWeight.Medium)
+            DText(hint, 19f, color = p.textDim, weight = FontWeight.Medium)
             VSpace(16f)
             val shape = controlShape()
             BasicTextField(
                 value = text,
-                onValueChange = { text = it.uppercase().take(CustomLayouts.MAX_NAME) },
+                onValueChange = { text = clean(it) },
                 singleLine = true,
                 textStyle = dashStyle(40f, p.text, FontWeight.Bold, tracking = 0.06f),
                 cursorBrush = SolidColor(p.accent),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = if (capitals) KeyboardCapitalization.Characters else KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Done,
+                ),
                 keyboardActions = KeyboardActions(onDone = { save() }),
                 modifier = Modifier
                     .fillMaxWidth()

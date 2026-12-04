@@ -161,7 +161,7 @@ fun CompassTape(headingDeg: Double?, modifier: Modifier = Modifier, spanDeg: Flo
 
 /** Turns 359 -> 1 into a +2 degree move instead of a -358 spin. */
 @Composable
-private fun rememberUnwrapped(target: Float): Float {
+internal fun rememberUnwrapped(target: Float): Float {
     val holder = remember { floatArrayOf(target) }
     holder[0] = holder[0] + angleDiffDeg(holder[0].toDouble(), target.toDouble()).toFloat()
     return holder[0]
