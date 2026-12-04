@@ -51,6 +51,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
+import com.apexdash.ui.theme.LocalSkin
+import com.apexdash.ui.theme.Palette
 
 /** The rail. G-FORCE and METRICS (tabs before 1.4) are now profiles inside DRIVE. */
 enum class Tab(val label: String) {
@@ -119,13 +127,49 @@ private fun Rail(
     clock: StateFlow<Long>,
     railContent: (@Composable ColumnScope.() -> Unit)?,
 ) {
-    Column(
-        Modifier.width(132.u).fillMaxHeight().padding(start = 12.u, end = 10.u, top = 14.u, bottom = 14.u),
-    ) {
-        Wordmark()
-        VSpace(22f)
-        if (railContent != null) railContent() else RailTabs(tab, onTab, onTabHold, driveDots, state, clock)
+    val p = LocalPalette.current
+    val livery = LocalSkin.current.livery
+    val unit = 1.u
+    // On a painted rail everything on it takes the rail's own colours: dark lettering on the
+    // bodywork, a pale plate for the selected tab, darker status lights, a stripe-coloured wordmark.
+    val onRail = if (!livery) p else {
+        fun ink(c: Color) = lerp(c, p.railText, 0.4f)
+        p.copy(
+            text = p.railText, textDim = p.railText, label = p.railLabel, tileHi = p.railHi,
+            faint = p.railLabel.copy(alpha = 0.45f),
+            green = ink(p.green), amber = ink(p.amber), red = ink(p.red), blue = ink(p.blue),
+            ledLow = p.pinstripe, ledMid = p.stripe, ledHigh = p.pinstripe,
+        )
     }
+    CompositionLocalProvider(LocalPalette provides onRail) {
+        Column(
+            Modifier
+                .width(132.u)
+                .fillMaxHeight()
+                .then(if (livery) Modifier.drawBehind { liveryRail(p, unit.toPx()) } else Modifier)
+                .padding(start = 12.u, end = (if (livery) RAIL_END_LIVERY else 10f).u, top = 14.u, bottom = 14.u),
+        ) {
+            Wordmark()
+            VSpace(22f)
+            if (railContent != null) railContent() else RailTabs(tab, onTab, onTabHold, driveDots, state, clock)
+        }
+    }
+}
+
+/** Where a painted rail's buttons stop, clear of the stripe (design units from the rail's right edge). */
+private const val RAIL_END_LIVERY = 26f
+
+/**
+ * The rail painted like the car: bodywork from the screen edge, then the livery stripe between
+ * two pinstripes, a sliver of bodywork, and a gap of dash before the panels. [u] is one design
+ * unit in pixels.
+ */
+private fun DrawScope.liveryRail(p: Palette, u: Float) {
+    val body = size.width - 8f * u
+    drawRect(p.rail, size = Size(body, size.height))
+    val stripeRight = body - 2f * u
+    drawRect(p.pinstripe, topLeft = Offset(stripeRight - 14f * u, 0f), size = Size(14f * u, size.height))
+    drawRect(p.stripe, topLeft = Offset(stripeRight - 12f * u, 0f), size = Size(10f * u, size.height))
 }
 
 @Composable
