@@ -29,9 +29,11 @@ import com.apexdash.core.sun.Sun
 import com.apexdash.data.AppSettings
 import com.apexdash.data.Exporter
 import com.apexdash.core.voice.Callouts
+import com.apexdash.core.weather.OutsideAirState
 import com.apexdash.data.NightMode
 import com.apexdash.data.SessionStore
 import com.apexdash.data.VoiceMode
+import com.apexdash.data.WidgetType
 import com.apexdash.sensors.DemoSource
 import com.apexdash.sensors.GpsSource
 import com.apexdash.sensors.ImuSource
@@ -92,6 +94,10 @@ class EngineHost(private val app: ApexApp) {
     private val _gpsLocked = MutableStateFlow(0L)
     val gpsLocked: StateFlow<Long> = _gpsLocked
     private val gpsLock = GpsLock()
+
+    /** The outside temperature, fetched only while a custom page has the OUTSIDE TEMP widget. */
+    private val outsideAirSource = OutsideAirSource()
+    val outsideAir: StateFlow<OutsideAirState> = outsideAirSource.state
 
     private var applied: AppSettings? = null
     private var gpsStatus = GpsStatus.SEARCHING
@@ -405,6 +411,15 @@ class EngineHost(private val app: ApexApp) {
                 ?: Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it >= 19 || it < 6 }
         }
         if (_night.value != n) _night.value = n
+        updateOutsideAir(now)
+    }
+
+    /** Asks for the outside temperature when it's due, if a page shows it and there's a real fix. */
+    private fun updateOutsideAir(now: Long) {
+        val fix = engine.lastFix ?: return
+        if (activeDemo || gpsStatus != GpsStatus.FIX) return
+        val shown = settings.customProfiles.any { p -> p.widgets.any { it.type == WidgetType.OUTSIDE_TEMP } }
+        if (shown) outsideAirSource.onPosition(now, fix.lat, fix.lon)
     }
 
     private fun autoDetect(f: Fix) {

@@ -33,6 +33,7 @@ import com.apexdash.core.engine.DashState
 import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.sun.Sun
 import com.apexdash.core.trip.TripInfo
+import com.apexdash.core.weather.OutsideAir
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.HSpace
 import com.apexdash.ui.components.Numeric
@@ -360,4 +361,44 @@ internal fun OdometerWidget(ctx: WidgetContext, modifier: Modifier) {
     val counted = drives + if (live > 0) 1 else 0
     val sub = if (counted == 0) "NO DRIVES YET" else "$counted ${if (counted == 1) "DRIVE" else "DRIVES"}"
     ValueTile("ODOMETER", shown.toString(), Fmt.distanceUnit(ctx.units), modifier, fitAs = "888888", sub = sub)
+}
+
+/**
+ * The outside air temperature where you are, from the weather service (so it needs the head unit
+ * online). Blue with ICE RISK at 3 °C (37 °F) and below, like a car's own gauge; faded, with the
+ * time it's from, once it's over an hour old.
+ */
+@Composable
+internal fun OutsideTempWidget(ctx: WidgetContext, modifier: Modifier) {
+    val p = LocalPalette.current
+    val s = ctx.state
+    val (now, _) = wallClock(s)
+    val reading = ctx.outside.reading
+    val fit = "−88"
+    if (reading == null) {
+        val why = when {
+            s.demo -> "NOT IN DEMO"
+            s.gps.status != GpsStatus.FIX -> "WAITING FOR GPS"
+            ctx.outside.offline -> "NO INTERNET"
+            else -> "CHECKING"
+        }
+        ValueTile("OUTSIDE", "—", Fmt.temperatureUnit(ctx.units), modifier, valueColor = p.faint, fitAs = fit, sub = why)
+        return
+    }
+    val icy = OutsideAir.icy(reading.celsius)
+    val stale = now - reading.fetchedUtcMs > OutsideAir.STALE_MS
+    val sub = when {
+        stale -> "FROM ${timeOfDay(reading.fetchedUtcMs, is24h())}"
+        icy -> "ICE RISK"
+        else -> "LOCAL WEATHER"
+    }
+    ValueTile(
+        "OUTSIDE", Fmt.temperature(reading.celsius, ctx.units), Fmt.temperatureUnit(ctx.units), modifier,
+        valueColor = when {
+            stale -> p.textDim
+            icy -> p.blue
+            else -> p.text
+        },
+        fitAs = fit, sub = sub,
+    )
 }

@@ -46,6 +46,14 @@ object Fmt {
 
     fun altitudeUnit(units: UnitSystem) = if (units == UnitSystem.IMPERIAL) "FT" else "M"
 
+    /** A temperature in whole degrees: "72" (°F), "−4" (°C), with a real minus sign. */
+    fun temperature(celsius: Double, units: UnitSystem): String {
+        val t = (if (units == UnitSystem.IMPERIAL) celsius * 9.0 / 5.0 + 32.0 else celsius).roundToInt()
+        return if (t < 0) "−${-t}" else t.toString()
+    }
+
+    fun temperatureUnit(units: UnitSystem) = if (units == UnitSystem.IMPERIAL) "°F" else "°C"
+
     /** Lap time with hundredths: "1:24.38" (or "58.21" under a minute). */
     fun lapTime(ms: Long): String {
         val total = (ms.coerceAtLeast(0) + 5) / 10 // hundredths, rounded

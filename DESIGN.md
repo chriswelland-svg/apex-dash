@@ -66,7 +66,7 @@ can be renamed and reset to its starting layout).
 - **Resizing:** the selected widget has an orange grip in its bottom-right corner. The widget
   redraws at each new size as you pull. A neighbour in the way stops it at the nearest size that
   fits.
-- **Widgets:** 45 (1.6), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
+- **Widgets:** 46 (45 in 1.6, OUTSIDE TEMP in 1.7), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
   They're made from the built-in screens' own tiles so a custom page matches them exactly. Number
   widgets size their digits to the slot (as tall as it allows unless they'd run out of width,
   sized for their widest value so they don't jump). Richer tiles (pedal meters, steering, G graph,
@@ -76,6 +76,12 @@ can be renamed and reset to its starting layout).
   keeping room under the hub for a readout, and their numbers thin out (every one, every other,
   every fourth, then none) rather than overlap. Lists (laps, bests, rolling times) show as many
   rows as fit at a readable size.
+- **Outside temperature** comes from Open-Meteo's free forecast API (`current=temperature_2m`, no
+  account or key), the only network use in Apex. It's fetched only while a custom page has the
+  widget, with the position rounded to 0.01° (about 1 km) and nothing else sent: on the first fix,
+  then every 15 minutes (the model's own update rate) or after moving 10 km, and 2 minutes after a
+  failed try. One request at a time, off the main thread, read through `HttpURLConnection` with no
+  new library. The timing (`OutsideAirPlan`) and the parsing are plain Kotlin with tests.
 - **The catalogue** is an enum (`WidgetType`) whose entries are never renamed or removed, since
   saved pages store widgets by name and an unknown name would fail the whole settings file. A
   retired widget stays in the enum, hidden from the picker, and is swapped on load: 1.6 turned

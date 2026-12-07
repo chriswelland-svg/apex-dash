@@ -5,6 +5,8 @@ import com.apexdash.core.model.Fix
 import com.apexdash.core.model.GVec
 import com.apexdash.core.physics.ClimbTracker
 import com.apexdash.core.sun.Sun
+import com.apexdash.core.weather.OutsideAir
+import com.apexdash.core.weather.OutsideAirPlan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -13,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-/** The numbers behind the 1.6 widgets: climb and gradient, sunrise and sunset, corner stats. */
+/** The numbers behind the widgets: climb and gradient, sunrise and sunset, corner stats, outside temperature. */
 class WidgetDataTest {
 
     /** A straight drive north at [speed] m/s, one fix a second, with altitude from [alt] (metres along, seconds). */
@@ -90,5 +92,50 @@ class WidgetDataTest {
         assertEquals(0, cleared.corners)
         assertNull(cleared.avgCornerG)
         assertEquals(0.0, cleared.bestCornerG, 0.0)
+    }
+
+    @Test fun outsideTemperatureFromTheWeatherService() {
+        // Open-Meteo's answer for current=temperature_2m (trimmed).
+        val body = """{"latitude":40.71,"longitude":-74.0,"elevation":32.0,
+            "current_units":{"time":"iso8601","interval":"seconds","temperature_2m":"°C"},
+            "current":{"time":"2026-12-07T15:00","interval":900,"temperature_2m":-3.4}}"""
+        assertEquals(-3.4, OutsideAir.parse(body)!!, 1e-9)
+        assertNull(OutsideAir.parse("""{"error":true,"reason":"Latitude must be in range of -90 to 90°."}"""))
+        assertNull(OutsideAir.parse("""{"current":{"temperature_2m":null}}"""))
+        assertNull(OutsideAir.parse("<html>captive portal</html>"))
+
+        // The position goes out rounded to about a kilometre, with a dot whatever the locale.
+        assertEquals(
+            "https://api.open-meteo.com/v1/forecast?latitude=40.71&longitude=-74.01&current=temperature_2m",
+            OutsideAir.url(40.712776, -74.005974),
+        )
+
+        assertEquals("72", Fmt.temperature(22.2, UnitSystem.IMPERIAL))
+        assertEquals("−3", Fmt.temperature(-3.4, UnitSystem.METRIC))
+        assertEquals("26", Fmt.temperature(-3.4, UnitSystem.IMPERIAL))
+        assertEquals("°F", Fmt.temperatureUnit(UnitSystem.IMPERIAL))
+        assertTrue(OutsideAir.icy(3.0))
+        assertFalse(OutsideAir.icy(3.1))
+    }
+
+    @Test fun outsideTemperatureIsFetchedEveryQuarterHourOrAfterAMove() {
+        val plan = OutsideAirPlan()
+        val min = 60_000L
+        val lat = 40.0
+        val lon = -105.0
+        assertTrue("the first time", plan.due(0, lat, lon))
+        plan.started(0, lat, lon)
+        plan.finished(ok = true)
+        assertFalse(plan.due(14 * min, lat, lon))
+        assertTrue(plan.due(15 * min, lat, lon))
+        // 5 km away isn't far enough to ask again early; 12 km is.
+        assertFalse(plan.due(5 * min, lat + 0.045, lon))
+        assertTrue(plan.due(5 * min, lat + 0.11, lon))
+
+        // No internet: try again two minutes later, not every second.
+        plan.started(20 * min, lat, lon)
+        plan.finished(ok = false)
+        assertFalse(plan.due(21 * min, lat, lon))
+        assertTrue(plan.due(22 * min, lat, lon))
     }
 }
