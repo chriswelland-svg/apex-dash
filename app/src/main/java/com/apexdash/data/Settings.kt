@@ -16,7 +16,7 @@ enum class NightMode { AUTO, ON, OFF }
  * The dash's look. MOTORSPORT is the original; RALLY is blue and gold; GT is a GT-car
  * multi-function display; RETRO is an 80s Japanese digital dash with glowing segment digits.
  */
-enum class SkinId { MOTORSPORT, RALLY, GT, RETRO }
+enum class SkinId { MOTORSPORT, RALLY, GT, RETRO, ENDURANCE }
 
 /** What Apex reads out: nothing, lap times, or lap times plus drag and rolling times. */
 enum class VoiceMode { OFF, LAPS, ALL }

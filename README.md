@@ -5,19 +5,40 @@ every drive. Works from GPS alone, so nothing connects to the car's ECU and your
 stays plugged in.
 
 <p>
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveEndurance.png" width="49%" alt="Drive screen, Endurance skin: powder blue rail with a marigold stripe, sunray G dial">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsG.png" width="49%" alt="G-force widgets on a custom page: G needle, grip used, driving state, G records, corner stats">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsGauges.png" width="49%" alt="Analog speedo, speed arc, compass rose and the timer widgets, GT skin">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsTrack.png" width="49%" alt="Track-day widgets: live map, delta bar, sectors, lap list">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_customEditing.png" width="49%" alt="Editing a custom profile">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_gForce.png" width="49%" alt="G-FORCE screen, Motorsport skin">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveRetro.png" width="49%" alt="Drive screen, Retro skin with segment digits">
-  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_replayCorners.png" width="49%" alt="Corner report in the drive log">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
 
-**Download:** `Apex-1.6.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+**Download:** `Apex-1.7.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
 (1.9 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 1.7**
+- **ENDURANCE skin** (*Setup > Skin*), in the livery of the 1960s Le Mans racers: the powder blue
+  and marigold of the cars that won from 1968 to 1971.
+  - The rail is painted like the bodywork, with a marigold stripe between royal blue pinstripes
+    down its edge. It turns a dusky blue after dark, and race red with a white stripe in track mode.
+  - Midnight panels with powder blue legends and marigold highlights. The LED strip runs powder
+    blue to marigold to red.
+  - The G ball, compass rose and grip shape sit on a deep blue sunray face, like a racing
+    chronograph's dial.
+  - On TRACK the lap number sits in an ivory roundel beside the lap clock, like the number on the door.
+- **TEMPERATURE widget** (*EVERYDAY* tab, 46 widgets in all), in °F or °C to match your units.
+  It reads the head unit's own sensors, with no internet:
+  - the cabin air, if the head unit has an air temperature sensor (most don't), labelled CABIN;
+  - otherwise the head unit itself, from its circuit board or processor sensor (or its battery's),
+    labelled HEAD UNIT. It turns amber with RUNNING HOT from 167 °F (75 °C), handy when it's been
+    parked in the sun.
+  - It's never the outside air: a head unit has no outside thermometer. If it won't let Apex read
+    any of its sensors, the widget says NO SENSOR.
+  - Sensors are only read while the widget is on one of your pages. Apex still never uses the
+    internet.
 
 **New in 1.6**
 - **23 new widgets** for the custom pages, 45 in all. The picker now has a tab for each kind:
@@ -139,7 +160,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.6.0.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.7.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -209,10 +230,10 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 68 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 70 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
-catalogue, sunrise and sunset, and climb) and the 73 screen renders (every screen, all four skins,
+catalogue, sunrise and sunset, climb, and reading the head unit's temperature sensors) and the 92 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
 every widget at its smallest, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully

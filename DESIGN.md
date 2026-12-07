@@ -66,7 +66,7 @@ can be renamed and reset to its starting layout).
 - **Resizing:** the selected widget has an orange grip in its bottom-right corner. The widget
   redraws at each new size as you pull. A neighbour in the way stops it at the nearest size that
   fits.
-- **Widgets:** 45 (1.6), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
+- **Widgets:** 46 (45 in 1.6, TEMPERATURE in 1.7), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
   They're made from the built-in screens' own tiles so a custom page matches them exactly. Number
   widgets size their digits to the slot (as tall as it allows unless they'd run out of width,
   sized for their widest value so they don't jump). Richer tiles (pedal meters, steering, G graph,
@@ -76,6 +76,15 @@ can be renamed and reset to its starting layout).
   keeping room under the hub for a readout, and their numbers thin out (every one, every other,
   every fourth, then none) rather than overlap. Lists (laps, bests, rolling times) show as many
   rows as fit at a readable size.
+- **Temperature** (TEMPERATURE) uses only the head unit's own sensors, so Apex stays offline.
+  In order: Android's ambient temperature sensor (the cabin air; listed by a few head units, and
+  dropped if it sends nothing for 10 s), then the best readable thermal zone in
+  `/sys/class/thermal` (board or case sensors before the processor's, battery, charger and radio
+  ones last; read every 5 s off the main thread), then the battery temperature for units that have
+  one. It's labelled CABIN or HEAD UNIT, never outside, since a head unit can't measure the outside
+  air; the car's own reading only reaches it through a CAN adapter that other apps can't read.
+  Sensors are only used while a page has the widget. The choosing and unit handling
+  (`DeviceTemps`) are plain Kotlin with tests.
 - **The catalogue** is an enum (`WidgetType`) whose entries are never renamed or removed, since
   saved pages store widgets by name and an unknown name would fail the whole settings file. A
   retired widget stays in the enum, hidden from the picker, and is swapped on load: 1.6 turned
@@ -98,6 +107,10 @@ changes the whole dash at once.
 | RALLY | Deep navy and rally-blue panels with cut corners, gold highlights, slanted (italic) numerals, slanted LED blocks |
 | GT | Inspired by GT-car multi-function displays: gunmetal glass panels with silver bezels and instrument headers, Chakra Petch type, orange pointers, cyan-to-red glowing LED bars, a ticked bezel on the G dial |
 | RETRO | An 80s Japanese digital dash: black glass, teal vacuum-fluorescent seven-segment numbers drawn in code (unlit segments faintly visible, lit ones glowing, slightly slanted), legends printed in reverse, slim slanted LED bars, amber highlights |
+| ENDURANCE | The 1960s Le Mans racers' livery: the rail painted powder blue like the bodywork, with a marigold stripe between royal blue pinstripes down its edge; midnight panels, powder blue legends, marigold highlights; round dials on a deep blue sunray face like a racing chronograph's; the lap number on TRACK in an ivory door-number roundel |
+
+The rail, stripe, sunray and roundel colours are palette entries like the rest, so a painted rail
+dims at night (to a dusky blue) and turns race red in track mode along with everything else.
 
 **Track mode**: opening TRACK blends the palette to red over about half a second while a red band
 sweeps across the screen, like a road car switched into race mode; leaving fades back. Timing

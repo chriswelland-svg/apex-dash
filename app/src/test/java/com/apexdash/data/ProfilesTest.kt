@@ -110,7 +110,7 @@ class ProfilesTest {
         }
         val tabs = WidgetCategory.entries.flatMap { WidgetType.offered(it) }
         assertEquals(WidgetType.entries.filter { it.offered }, tabs.sortedBy { it.ordinal })
-        assertEquals(45, tabs.size)
+        assertEquals(46, tabs.size)
         assertEquals("titles are unique", tabs.size, tabs.map { it.title }.toSet().size)
         assertTrue(WidgetType.MUSIC !in tabs)
     }
@@ -128,6 +128,14 @@ class ProfilesTest {
         assertEquals(w(3, WidgetType.TRIP_COMPUTER, 7, 3, 3, 3), cruise.widgets.last())
         assertTrue(WidgetGrid.isValid(cruise.widgets))
         assertEquals(WidgetType.TRIP_COMPUTER, CustomLayouts.cruise().widgets.last().type)
+    }
+
+    @Test fun everySkinChoiceSavesAndLoads() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        for (skin in SkinId.entries) {
+            val saved = json.encodeToString(AppSettings.serializer(), AppSettings(skin = skin))
+            assertEquals(skin, json.decodeFromString(AppSettings.serializer(), saved).skin)
+        }
     }
 
     @Test fun settingsFromOlderVersionsStillLoad() {

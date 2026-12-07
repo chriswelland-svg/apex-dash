@@ -52,6 +52,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
+import com.apexdash.ui.components.dialFace
 
 /** All-time bests from saved drives: the grip shape over time, and six records with where they happened. */
 @Composable
@@ -166,6 +167,7 @@ private fun MiniMap(xs: List<Float>, ys: List<Float>, at: Int?, from: Int?, to: 
 private fun GripHistory(records: Records, modifier: Modifier) {
     val p = LocalPalette.current
     val bevel = LocalSkin.current.tileStyle == TileStyle.BEVEL
+    val sunray = LocalSkin.current.sunray
     val measurer = rememberTextMeasurer()
     val ringStyle = dashStyle(14f, p.label, FontWeight.SemiBold)
     val axisStyle = dashStyle(15f, p.textDim, FontWeight.Bold, tracking = 0.16f)
@@ -181,7 +183,7 @@ private fun GripHistory(records: Records, modifier: Modifier) {
                 val c = center
                 val k = r / maxG
                 val sw = size.minDimension / 260f
-                drawCircle(p.tileHi, r, c)
+                dialFace(c, r, p, sunray)
                 if (bevel) drawCircle(p.bevelHi, r, c, style = Stroke(sw * 2f))
                 for (ring in floatArrayOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f)) {
                     if (ring > maxG - 0.01f) continue

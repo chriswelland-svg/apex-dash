@@ -51,6 +51,9 @@ import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.u
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import com.apexdash.ui.theme.LocalSkin
 
 @Composable
 fun TrackScreen(
@@ -141,7 +144,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.LapPanels(lap: LapInf
         labelRight = lap.predictedMs?.let { "PRED ${Fmt.lapTime(it)}" },
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-            LapClock(lap.lapStartMs, clock)
+            LapClock(lap.lapStartMs, clock, roundel = lap.lapNumber.takeIf { LocalSkin.current.roundel })
         }
     }
     val d = lap.deltaMs
@@ -175,13 +178,27 @@ private fun androidx.compose.foundation.layout.ColumnScope.LapPanels(lap: LapInf
 }
 
 @Composable
-private fun LapClock(lapStartMs: Long?, clock: StateFlow<Long>) {
+private fun LapClock(lapStartMs: Long?, clock: StateFlow<Long>, roundel: Int? = null) {
     val p = LocalPalette.current
     val now by clock.collectAsStateWithLifecycle()
-    if (lapStartMs == null) {
-        Numeric("—:——.—", 112f, color = p.faint)
-    } else {
-        Numeric(Fmt.lapClock(now - lapStartMs), 112f)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        if (lapStartMs == null) {
+            Numeric("—:——.—", 112f, color = p.faint)
+        } else {
+            Numeric(Fmt.lapClock(now - lapStartMs), 112f)
+            // The lap number on its door, beside the clock while a lap time leaves it the room (under 10 minutes).
+            if (roundel != null && now - lapStartMs < 600_000) LapRoundel(roundel, Modifier.align(Alignment.CenterEnd))
+        }
+    }
+}
+
+/** A lap number in an ivory race-number roundel, like the number on a Le Mans car's door. */
+@Composable
+private fun LapRoundel(number: Int, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val text = number.toString()
+    Box(modifier.size(84.u).clip(CircleShape).background(p.roundel), contentAlignment = Alignment.Center) {
+        Numeric(text, when (text.length) { 1 -> 60f; 2 -> 48f; else -> 36f }, color = p.roundelText)
     }
 }
 

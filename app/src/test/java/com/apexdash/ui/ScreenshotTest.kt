@@ -15,6 +15,9 @@ import com.apexdash.core.model.SessionMeta
 import com.apexdash.core.physics.GpsDynamics
 import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.storage.Sample
+import com.apexdash.core.temp.DeviceTemp
+import com.apexdash.core.temp.DeviceTempState
+import com.apexdash.core.temp.TempSource
 import com.apexdash.data.AppSettings
 import com.apexdash.data.LedMode
 import com.apexdash.data.PerfBook
@@ -113,9 +116,10 @@ class ScreenshotTest {
         profileIndex: Int = 0,
         overlay: @Composable () -> Unit = {},
         railContent: (@Composable ColumnScope.() -> Unit)? = null,
+        trackMode: Boolean = tab == Tab.TRACK,
         content: @Composable () -> Unit,
     ) {
-        ApexTheme(night = night, skin = skin, trackMode = tab == Tab.TRACK) {
+        ApexTheme(night = night, skin = skin, trackMode = trackMode) {
             CompositionLocalProvider(LocalIgnition provides ignition) {
                 DashScaffold(
                     tab = tab, onTab = {}, state = state, clock = MutableStateFlow(clockMs), banner = banner, message = null,
@@ -163,6 +167,7 @@ class ScreenshotTest {
         night: Boolean = false,
         ignition: Ignition = Ignition.OFF,
         units: UnitSystem = UnitSystem.IMPERIAL,
+        deviceTemp: DeviceTempState = DeviceTempState(DeviceTemp(41.6, TempSource.CHIP), searched = true),
     ) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
@@ -170,6 +175,7 @@ class ScreenshotTest {
         val ctx = WidgetContext(
             s, units, true, clock, LedMode.G_LOAD, 67.0,
             map = e.mapModel(), records = pastRecords(e.lastFix!!.utcMs), perf = perfOf(e), odometer = Odometer(6_552_300.0, 37),
+            deviceTemp = deviceTemp,
         ) {}
         val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
             { EditRail(profile.name, canUndo = true, onAdd = {}, onUndo = {}, onRename = {}, onReset = {}, onDone = {}) }
@@ -269,6 +275,34 @@ class ScreenshotTest {
         at(WidgetType.G_NEEDLE, 3, 4), at(WidgetType.IDEAL_LAP, 6, 4), at(WidgetType.COMPASS_ROSE, 8, 4),
         at(WidgetType.DRIVING_STATE, 10, 4), at(WidgetType.CLOCK, 10, 5), at(WidgetType.SUNSET, 0, 5, 3, 1),
     )
+
+    /** TEMPERATURE from big to its smallest, with the rest of the everyday widgets around it. */
+    private val tempPage = page(
+        "TEMPERATURE",
+        at(WidgetType.DEVICE_TEMP, 0, 0, 5, 3),
+        at(WidgetType.DEVICE_TEMP, 5, 0, 4, 2),
+        at(WidgetType.CLOCK, 9, 0, 3, 2),
+        at(WidgetType.DEVICE_TEMP, 5, 2, 3, 2),
+        at(WidgetType.DEVICE_TEMP, 8, 2, 2, 1),
+        at(WidgetType.DEVICE_TEMP, 10, 2, 2, 2),
+        at(WidgetType.SUNSET, 0, 3, 5, 3),
+        at(WidgetType.TRIP_COMPUTER, 5, 4, 7, 2),
+    )
+
+    /** The head unit's chip sensor. */
+    @Test fun widgetsTemperature() = pageShot(Skins.Motorsport, tempPage)
+    /** A head unit with a cabin air sensor, in °C. */
+    @Test fun widgetsTemperatureCabin() = pageShot(Skins.Endurance, tempPage, units = UnitSystem.METRIC,
+        deviceTemp = DeviceTempState(DeviceTemp(22.4, TempSource.CABIN), searched = true))
+    /** Parked in the sun: 81 °C on the chip, amber with RUNNING HOT. */
+    @Test fun widgetsTemperatureHotRetro() = pageShot(Skins.Retro, tempPage,
+        deviceTemp = DeviceTempState(DeviceTemp(81.0, TempSource.CHIP), searched = true))
+    /** A cold morning on the battery sensor, below freezing, with a minus sign. */
+    @Test fun widgetsTemperatureFrozen() = pageShot(Skins.Gt, tempPage, units = UnitSystem.METRIC,
+        deviceTemp = DeviceTempState(DeviceTemp(-6.5, TempSource.BATTERY), searched = true))
+    /** A head unit that lets Apex read none of its sensors. */
+    @Test fun widgetsTemperatureNoSensor() = pageShot(Skins.Rally, tempPage, night = true, deviceTemp = DeviceTempState(searched = true))
+    @Test fun widgetLibraryEverydayTemperature() = pageShot(Skins.Endurance, tempPage, editing = true, library = WidgetCategory.EVERYDAY)
 
     @Test fun widgetsG() = pageShot(Skins.Motorsport, gPage)
     @Test fun widgetsGRetro() = pageShot(Skins.Retro, gPage)
@@ -424,10 +458,10 @@ class ScreenshotTest {
         } }
     }
 
-    private fun trackShot(skin: Skin) {
+    private fun trackShot(skin: Skin, trackRed: Boolean = true) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
-        paparazzi.snapshot { Frame(Tab.TRACK, s, e.lastFix!!.elapsedMs + 400, skin = skin) {
+        paparazzi.snapshot { Frame(Tab.TRACK, s, e.lastFix!!.elapsedMs + 400, skin = skin, trackMode = trackRed) {
             TrackScreen(s, e.mapModel(), MutableStateFlow(e.lastFix!!.elapsedMs + 400), UnitSystem.IMPERIAL, emptyList(), {}, { _, _ -> }, {}, {})
         } }
     }
@@ -537,12 +571,42 @@ class ScreenshotTest {
     @Test fun trackRally() = trackShot(Skins.Rally)
     @Test fun trackGt() = trackShot(Skins.Gt)
 
-    @Test fun timersRally() {
+    @Test fun timersRally() = timersShot(Skins.Rally)
+
+    private fun timersShot(skin: Skin) {
         val e = engineAt(DemoDrive.HOLD_S + 40, withTrack = false)
         val s = stateOf(e)
         val book = perfOf(e)
-        paparazzi.snapshot { Frame(Tab.TIMERS, s, e.lastFix!!.elapsedMs, skin = Skins.Rally) {
+        paparazzi.snapshot { Frame(Tab.TIMERS, s, e.lastFix!!.elapsedMs, skin = skin) {
             TimersScreen(s, book, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), rollout = false)
+        } }
+    }
+
+    // ---------------------------------------------------------------- 1.7: the ENDURANCE skin
+
+    @Test fun driveEndurance() = driveShot(Skins.Endurance)
+    @Test fun driveEnduranceNight() = driveShot(Skins.Endurance, night = true)
+    /** Part way through the start-up sweep. */
+    @Test fun driveEnduranceIgnition() = driveShot(Skins.Endurance, ignition = Ignition(0.8f, 0.3f))
+    @Test fun gForceEndurance() = gShot(Skins.Endurance)
+    @Test fun drivingEndurance() = drivingShot(Skins.Endurance)
+    /** TRACK in track mode: the painted rail turns race red with a white stripe. */
+    @Test fun trackEndurance() = trackShot(Skins.Endurance)
+    /** TRACK in the skin's own colours: the lap number in its ivory roundel. */
+    @Test fun trackEnduranceSkinColors() = trackShot(Skins.Endurance, trackRed = false)
+    @Test fun timersEndurance() = timersShot(Skins.Endurance)
+    @Test fun recordsEndurance() = recordsShot(Skins.Endurance)
+    @Test fun profileMenuEndurance() = profileMenuShot(Skins.Endurance, DriveProfiles.DRIVE)
+    @Test fun customEditingEndurance() = customShot(Skins.Endurance, CustomLayouts.TRACK, editing = true, selected = 2)
+    @Test fun widgetsGaugesEndurance() = pageShot(Skins.Endurance, gaugesPage)
+
+    @Test fun setupEndurance() {
+        val e = engineAt(30.0, withTrack = false)
+        val s = stateOf(e)
+        val actions = SetupActions({}, {}, {}, {}, {}, {})
+        paparazzi.snapshot { Frame(Tab.SETUP, s, e.lastFix!!.elapsedMs, skin = Skins.Endurance) {
+            SetupScreen(AppSettings(demo = true, skin = com.apexdash.data.SkinId.ENDURANCE), s, imuAvailable = false, tracks = emptyList(),
+                driveCount = 12, storageBytes = 3_400_000, version = "1.7.0", actions = actions)
         } }
     }
 

@@ -90,6 +90,9 @@ enum class WidgetType(
     CLIMB("CLIMB", "Road gradient and climb rate (approx.)", WidgetCategory.EVERYDAY, 2, 2, 3, 2),
     GPS_SIGNAL("GPS SIGNAL", "Satellites, accuracy and update rate", WidgetCategory.EVERYDAY, 2, 2, 3, 2),
     ODOMETER("ODOMETER", "Distance over all your saved drives", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
+
+    // 1.7: everyday
+    DEVICE_TEMP("TEMPERATURE", "Cabin or head unit, from its own sensor", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
     ;
 
     /** False for retired widgets, which the picker leaves out. */
