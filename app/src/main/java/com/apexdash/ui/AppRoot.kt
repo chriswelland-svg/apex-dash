@@ -69,7 +69,7 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
     val perfReal by app.perf.real.collectAsStateWithLifecycle()
     val perfDemo by app.perf.demo.collectAsStateWithLifecycle()
     val records by app.records.records.collectAsStateWithLifecycle()
-    val outside by host.outsideAir.collectAsStateWithLifecycle()
+    val deviceTemp by host.deviceTemp.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.DRIVE) }
     var openSession by rememberSaveable { mutableStateOf<String?>(null) }
@@ -170,7 +170,7 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
     val widgetCtx = WidgetContext(
         state, units, settings.gHold, host.clock,
         ledMode = settings.ledMode, ledMaxSpeedMps = settings.ledMaxSpeedMps,
-        map = map, records = records, perf = if (state.demo) perfDemo else perfReal, odometer = odometer, outside = outside,
+        map = map, records = records, perf = if (state.demo) perfDemo else perfReal, odometer = odometer, deviceTemp = deviceTemp,
         onResetG = host::resetGStats,
     )
     val editingNow = editingId

@@ -33,7 +33,8 @@ import com.apexdash.core.engine.DashState
 import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.sun.Sun
 import com.apexdash.core.trip.TripInfo
-import com.apexdash.core.weather.OutsideAir
+import com.apexdash.core.temp.DeviceTemps
+import com.apexdash.core.temp.TempSource
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.HSpace
 import com.apexdash.ui.components.Numeric
@@ -364,41 +365,25 @@ internal fun OdometerWidget(ctx: WidgetContext, modifier: Modifier) {
 }
 
 /**
- * The outside air temperature where you are, from the weather service (so it needs the head unit
- * online). Blue with ICE RISK at 3 °C (37 °F) and below, like a car's own gauge; faded, with the
- * time it's from, once it's over an hour old.
+ * The head unit's own temperature, with no internet: the cabin air if it has an air sensor,
+ * otherwise the head unit itself (its board, processor or battery sensor). Never labelled as the
+ * outside air, which a head unit can't measure. Amber with RUNNING HOT from 75 °C (167 °F).
  */
 @Composable
-internal fun OutsideTempWidget(ctx: WidgetContext, modifier: Modifier) {
+internal fun DeviceTempWidget(ctx: WidgetContext, modifier: Modifier) {
     val p = LocalPalette.current
-    val s = ctx.state
-    val (now, _) = wallClock(s)
-    val reading = ctx.outside.reading
-    val fit = "−88"
+    val unit = Fmt.temperatureUnit(ctx.units)
+    val fit = "188"
+    val reading = ctx.deviceTemp.reading
     if (reading == null) {
-        val why = when {
-            s.demo -> "NOT IN DEMO"
-            s.gps.status != GpsStatus.FIX -> "WAITING FOR GPS"
-            ctx.outside.offline -> "NO INTERNET"
-            else -> "CHECKING"
-        }
-        ValueTile("OUTSIDE", "—", Fmt.temperatureUnit(ctx.units), modifier, valueColor = p.faint, fitAs = fit, sub = why)
+        ValueTile("TEMPERATURE", "—", unit, modifier, valueColor = p.faint, fitAs = fit,
+            sub = if (ctx.deviceTemp.searched) "NO SENSOR" else "CHECKING")
         return
     }
-    val icy = OutsideAir.icy(reading.celsius)
-    val stale = now - reading.fetchedUtcMs > OutsideAir.STALE_MS
-    val sub = when {
-        stale -> "FROM ${timeOfDay(reading.fetchedUtcMs, is24h())}"
-        icy -> "ICE RISK"
-        else -> "LOCAL WEATHER"
-    }
+    val hot = reading.source != TempSource.CABIN && reading.celsius >= DeviceTemps.HOT_C
     ValueTile(
-        "OUTSIDE", Fmt.temperature(reading.celsius, ctx.units), Fmt.temperatureUnit(ctx.units), modifier,
-        valueColor = when {
-            stale -> p.textDim
-            icy -> p.blue
-            else -> p.text
-        },
-        fitAs = fit, sub = sub,
+        reading.source.label, Fmt.temperature(reading.celsius, ctx.units), unit, modifier,
+        valueColor = if (hot) p.amber else p.text,
+        fitAs = fit, sub = if (hot) "RUNNING HOT" else reading.source.detail,
     )
 }

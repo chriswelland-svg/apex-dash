@@ -33,7 +33,7 @@ import com.apexdash.core.engine.DashState
 import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.engine.MapModel
 import com.apexdash.core.model.GSource
-import com.apexdash.core.weather.OutsideAirState
+import com.apexdash.core.temp.DeviceTempState
 import com.apexdash.data.LedMode
 import com.apexdash.data.PerfBook
 import com.apexdash.data.WidgetGrid
@@ -76,8 +76,8 @@ class WidgetContext(
     /** Drag timer results (the demo's own while the demo drive runs). */
     val perf: PerfBook = PerfBook(),
     val odometer: Odometer = Odometer(),
-    /** The outside temperature from the weather service, for OUTSIDE TEMP. */
-    val outside: OutsideAirState = OutsideAirState(),
+    /** The head unit's own temperature reading, for TEMPERATURE. */
+    val deviceTemp: DeviceTempState = DeviceTempState(),
     val onResetG: () -> Unit,
 )
 
@@ -195,7 +195,7 @@ fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
         WidgetType.CLIMB -> ClimbWidget(ctx, modifier)
         WidgetType.GPS_SIGNAL -> GpsSignalWidget(ctx, modifier)
         WidgetType.ODOMETER -> OdometerWidget(ctx, modifier)
-        WidgetType.OUTSIDE_TEMP -> OutsideTempWidget(ctx, modifier)
+        WidgetType.DEVICE_TEMP -> DeviceTempWidget(ctx, modifier)
     }
 }
 

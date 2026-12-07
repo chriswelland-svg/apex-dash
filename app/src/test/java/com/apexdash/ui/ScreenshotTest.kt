@@ -15,8 +15,9 @@ import com.apexdash.core.model.SessionMeta
 import com.apexdash.core.physics.GpsDynamics
 import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.storage.Sample
-import com.apexdash.core.weather.OutsideAirState
-import com.apexdash.core.weather.OutsideTemp
+import com.apexdash.core.temp.DeviceTemp
+import com.apexdash.core.temp.DeviceTempState
+import com.apexdash.core.temp.TempSource
 import com.apexdash.data.AppSettings
 import com.apexdash.data.LedMode
 import com.apexdash.data.PerfBook
@@ -166,7 +167,7 @@ class ScreenshotTest {
         night: Boolean = false,
         ignition: Ignition = Ignition.OFF,
         units: UnitSystem = UnitSystem.IMPERIAL,
-        outside: (utcMs: Long) -> OutsideAirState = { OutsideAirState(OutsideTemp(18.6, it - 6 * 60_000)) },
+        deviceTemp: DeviceTempState = DeviceTempState(DeviceTemp(41.6, TempSource.CHIP), searched = true),
     ) {
         val e = engineAt(midLapSeconds, withTrack = true)
         val s = stateOf(e)
@@ -174,7 +175,7 @@ class ScreenshotTest {
         val ctx = WidgetContext(
             s, units, true, clock, LedMode.G_LOAD, 67.0,
             map = e.mapModel(), records = pastRecords(e.lastFix!!.utcMs), perf = perfOf(e), odometer = Odometer(6_552_300.0, 37),
-            outside = outside(e.lastFix!!.utcMs),
+            deviceTemp = deviceTemp,
         ) {}
         val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
             { EditRail(profile.name, canUndo = true, onAdd = {}, onUndo = {}, onRename = {}, onReset = {}, onDone = {}) }
@@ -275,29 +276,33 @@ class ScreenshotTest {
         at(WidgetType.DRIVING_STATE, 10, 4), at(WidgetType.CLOCK, 10, 5), at(WidgetType.SUNSET, 0, 5, 3, 1),
     )
 
-    /** OUTSIDE TEMP from big to its smallest, with the rest of the everyday widgets around it. */
-    private val outsidePage = page(
-        "OUTSIDE",
-        at(WidgetType.OUTSIDE_TEMP, 0, 0, 5, 3),
-        at(WidgetType.OUTSIDE_TEMP, 5, 0, 4, 2),
+    /** TEMPERATURE from big to its smallest, with the rest of the everyday widgets around it. */
+    private val tempPage = page(
+        "TEMPERATURE",
+        at(WidgetType.DEVICE_TEMP, 0, 0, 5, 3),
+        at(WidgetType.DEVICE_TEMP, 5, 0, 4, 2),
         at(WidgetType.CLOCK, 9, 0, 3, 2),
-        at(WidgetType.OUTSIDE_TEMP, 5, 2, 3, 2),
-        at(WidgetType.OUTSIDE_TEMP, 8, 2, 2, 1),
-        at(WidgetType.OUTSIDE_TEMP, 10, 2, 2, 2),
+        at(WidgetType.DEVICE_TEMP, 5, 2, 3, 2),
+        at(WidgetType.DEVICE_TEMP, 8, 2, 2, 1),
+        at(WidgetType.DEVICE_TEMP, 10, 2, 2, 2),
         at(WidgetType.SUNSET, 0, 3, 5, 3),
         at(WidgetType.TRIP_COMPUTER, 5, 4, 7, 2),
     )
 
-    @Test fun widgetsOutsideTemp() = pageShot(Skins.Motorsport, outsidePage)
-    /** 1 °C: blue, with ICE RISK. */
-    @Test fun widgetsOutsideTempIce() = pageShot(Skins.Endurance, outsidePage, units = UnitSystem.METRIC, outside = { OutsideAirState(OutsideTemp(1.2, it - 3 * 60_000)) })
-    /** Below freezing on the segment digits, with a minus sign. */
-    @Test fun widgetsOutsideTempFrozenRetro() = pageShot(Skins.Retro, outsidePage, units = UnitSystem.METRIC, outside = { OutsideAirState(OutsideTemp(-7.4, it - 3 * 60_000)) })
-    /** The last reading is two hours old: faded, with the time it's from. */
-    @Test fun widgetsOutsideTempOld() = pageShot(Skins.Gt, outsidePage, outside = { OutsideAirState(OutsideTemp(24.0, it - 2 * 3_600_000), offline = true) })
-    /** No reading yet and no internet. */
-    @Test fun widgetsOutsideTempOffline() = pageShot(Skins.Rally, outsidePage, night = true, outside = { OutsideAirState(offline = true) })
-    @Test fun widgetLibraryEverydayOutside() = pageShot(Skins.Endurance, outsidePage, editing = true, library = WidgetCategory.EVERYDAY)
+    /** The head unit's chip sensor. */
+    @Test fun widgetsTemperature() = pageShot(Skins.Motorsport, tempPage)
+    /** A head unit with a cabin air sensor, in °C. */
+    @Test fun widgetsTemperatureCabin() = pageShot(Skins.Endurance, tempPage, units = UnitSystem.METRIC,
+        deviceTemp = DeviceTempState(DeviceTemp(22.4, TempSource.CABIN), searched = true))
+    /** Parked in the sun: 81 °C on the chip, amber with RUNNING HOT. */
+    @Test fun widgetsTemperatureHotRetro() = pageShot(Skins.Retro, tempPage,
+        deviceTemp = DeviceTempState(DeviceTemp(81.0, TempSource.CHIP), searched = true))
+    /** A cold morning on the battery sensor, below freezing, with a minus sign. */
+    @Test fun widgetsTemperatureFrozen() = pageShot(Skins.Gt, tempPage, units = UnitSystem.METRIC,
+        deviceTemp = DeviceTempState(DeviceTemp(-6.5, TempSource.BATTERY), searched = true))
+    /** A head unit that lets Apex read none of its sensors. */
+    @Test fun widgetsTemperatureNoSensor() = pageShot(Skins.Rally, tempPage, night = true, deviceTemp = DeviceTempState(searched = true))
+    @Test fun widgetLibraryEverydayTemperature() = pageShot(Skins.Endurance, tempPage, editing = true, library = WidgetCategory.EVERYDAY)
 
     @Test fun widgetsG() = pageShot(Skins.Motorsport, gPage)
     @Test fun widgetsGRetro() = pageShot(Skins.Retro, gPage)

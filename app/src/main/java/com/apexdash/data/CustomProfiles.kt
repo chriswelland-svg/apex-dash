@@ -92,7 +92,7 @@ enum class WidgetType(
     ODOMETER("ODOMETER", "Distance over all your saved drives", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
 
     // 1.7: everyday
-    OUTSIDE_TEMP("OUTSIDE TEMP", "Outside air where you are (online weather)", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
+    DEVICE_TEMP("TEMPERATURE", "Cabin or head unit, from its own sensor", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
     ;
 
     /** False for retired widgets, which the picker leaves out. */

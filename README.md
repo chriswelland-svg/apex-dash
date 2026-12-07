@@ -29,15 +29,16 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
   - The G ball, compass rose and grip shape sit on a deep blue sunray face, like a racing
     chronograph's dial.
   - On TRACK the lap number sits in an ivory roundel beside the lap clock, like the number on the door.
-- **OUTSIDE TEMP widget** (*EVERYDAY* tab, 46 widgets in all): the outside temperature where you
-  are, in °F or °C to match your units. It turns blue with **ICE RISK** at 37 °F (3 °C) and below,
-  like a car's own gauge.
-  - It's the local weather, from the free Open-Meteo service, not the car's thermometer, so it can
-    be a few degrees off in direct sun or traffic. It needs the head unit online (Wi-Fi or your
-    phone's hotspot) and updates every 15 minutes, or sooner once you've driven 6 miles.
-  - Without internet it shows NO INTERNET, and an old reading fades and shows the time it's from.
-  - Apex only goes online while the widget is on one of your pages, and only sends your position
-    rounded to about 0.7 miles (1 km). This is the only thing in Apex that uses the internet.
+- **TEMPERATURE widget** (*EVERYDAY* tab, 46 widgets in all), in °F or °C to match your units.
+  It reads the head unit's own sensors, with no internet:
+  - the cabin air, if the head unit has an air temperature sensor (most don't), labelled CABIN;
+  - otherwise the head unit itself, from its circuit board or processor sensor (or its battery's),
+    labelled HEAD UNIT. It turns amber with RUNNING HOT from 167 °F (75 °C), handy when it's been
+    parked in the sun.
+  - It's never the outside air: a head unit has no outside thermometer. If it won't let Apex read
+    any of its sensors, the widget says NO SENSOR.
+  - Sensors are only read while the widget is on one of your pages. Apex still never uses the
+    internet.
 
 **New in 1.6**
 - **23 new widgets** for the custom pages, 45 in all. The picker now has a tab for each kind:
@@ -229,10 +230,10 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 71 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 70 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
-catalogue, sunrise and sunset, climb, and the outside temperature lookup) and the 92 screen renders (every screen, all five skins,
+catalogue, sunrise and sunset, climb, and reading the head unit's temperature sensors) and the 92 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
 every widget at its smallest, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully
@@ -262,4 +263,3 @@ set JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:\Users\Public\apex-jtmp
 
 Barlow Condensed font by Jeremy Tribby, SIL Open Font License (`licenses/BarlowCondensed-OFL.txt`).
 Chakra Petch font by Cadson Demak, SIL Open Font License (`licenses/ChakraPetch-OFL.txt`).
-Weather data by [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.
