@@ -29,6 +29,16 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
   - The G ball, compass rose and grip shape sit on a deep blue sunray face, like a racing
     chronograph's dial.
   - On TRACK the lap number sits in an ivory roundel beside the lap clock, like the number on the door.
+- **TEMPERATURE widget** (*EVERYDAY* tab, 46 widgets in all), in °F or °C to match your units.
+  It reads the head unit's own sensors, with no internet:
+  - the cabin air, if the head unit has an air temperature sensor (most don't), labelled CABIN;
+  - otherwise the head unit itself, from its circuit board or processor sensor (or its battery's),
+    labelled HEAD UNIT. It turns amber with RUNNING HOT from 167 °F (75 °C), handy when it's been
+    parked in the sun.
+  - It's never the outside air: a head unit has no outside thermometer. If it won't let Apex read
+    any of its sensors, the widget says NO SENSOR.
+  - Sensors are only read while the widget is on one of your pages. Apex still never uses the
+    internet.
 
 **New in 1.6**
 - **23 new widgets** for the custom pages, 45 in all. The picker now has a tab for each kind:
@@ -220,10 +230,10 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 69 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 70 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
-catalogue, sunrise and sunset, and climb) and the 86 screen renders (every screen, all five skins,
+catalogue, sunrise and sunset, climb, and reading the head unit's temperature sensors) and the 92 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
 every widget at its smallest, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully

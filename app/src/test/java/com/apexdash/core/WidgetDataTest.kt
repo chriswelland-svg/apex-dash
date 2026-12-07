@@ -5,6 +5,7 @@ import com.apexdash.core.model.Fix
 import com.apexdash.core.model.GVec
 import com.apexdash.core.physics.ClimbTracker
 import com.apexdash.core.sun.Sun
+import com.apexdash.core.temp.DeviceTemps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -13,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-/** The numbers behind the 1.6 widgets: climb and gradient, sunrise and sunset, corner stats. */
+/** The numbers behind the widgets: climb and gradient, sunrise and sunset, corner stats, the head unit's temperature. */
 class WidgetDataTest {
 
     /** A straight drive north at [speed] m/s, one fix a second, with altitude from [alt] (metres along, seconds). */
@@ -90,5 +91,31 @@ class WidgetDataTest {
         assertEquals(0, cleared.corners)
         assertNull(cleared.avgCornerG)
         assertEquals(0.0, cleared.bestCornerG, 0.0)
+    }
+
+    @Test fun headUnitTemperatureFromItsOwnSensors() {
+        // Thermal zones: thousandths of a degree on most head units, tenths or whole degrees on some.
+        assertEquals(45.0, DeviceTemps.zoneCelsius("45000\n")!!, 1e-9)
+        assertEquals(45.0, DeviceTemps.zoneCelsius("450")!!, 1e-9)
+        assertEquals(45.0, DeviceTemps.zoneCelsius("45")!!, 1e-9)
+        assertEquals(-5.0, DeviceTemps.zoneCelsius("-5000")!!, 1e-9)
+        assertNull(DeviceTemps.zoneCelsius("disabled"))
+        assertNull(DeviceTemps.zoneCelsius("999999"))
+
+        // A board sensor first, then the processor's, then the rest; battery, charger and radio last.
+        val types = listOf("pa-thmzone", "soc-thmzone", "battery", "board-thmzone", "gpu_thermal", "lcd")
+        assertEquals(listOf(3, 1, 4, 5, 0, 2), DeviceTemps.zoneOrder(types))
+
+        // Head units without a battery report none (or zero); readings come in tenths.
+        assertNull(DeviceTemps.batteryCelsius(present = false, tenths = 250))
+        assertNull(DeviceTemps.batteryCelsius(present = true, tenths = 0))
+        assertEquals(31.5, DeviceTemps.batteryCelsius(present = true, tenths = 315)!!, 1e-9)
+        assertNull(DeviceTemps.airCelsius(Float.NaN))
+        assertEquals(21.5, DeviceTemps.airCelsius(21.5f)!!, 1e-6)
+
+        assertEquals("72", Fmt.temperature(22.2, UnitSystem.IMPERIAL))
+        assertEquals("−3", Fmt.temperature(-3.4, UnitSystem.METRIC))
+        assertEquals("167", Fmt.temperature(DeviceTemps.HOT_C, UnitSystem.IMPERIAL))
+        assertEquals("°C", Fmt.temperatureUnit(UnitSystem.METRIC))
     }
 }

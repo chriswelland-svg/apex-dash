@@ -29,10 +29,13 @@ import com.apexdash.core.sun.Sun
 import com.apexdash.data.AppSettings
 import com.apexdash.data.Exporter
 import com.apexdash.core.voice.Callouts
+import com.apexdash.core.temp.DeviceTempState
 import com.apexdash.data.NightMode
 import com.apexdash.data.SessionStore
 import com.apexdash.data.VoiceMode
+import com.apexdash.data.WidgetType
 import com.apexdash.sensors.DemoSource
+import com.apexdash.sensors.DeviceTempSource
 import com.apexdash.sensors.GpsSource
 import com.apexdash.sensors.ImuSource
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +96,10 @@ class EngineHost(private val app: ApexApp) {
     val gpsLocked: StateFlow<Long> = _gpsLocked
     private val gpsLock = GpsLock()
 
+    /** The head unit's own temperature, read only while a custom page has the TEMPERATURE widget. */
+    private val deviceTempSource = DeviceTempSource(app)
+    val deviceTemp: StateFlow<DeviceTempState> = deviceTempSource.state
+
     private var applied: AppSettings? = null
     private var gpsStatus = GpsStatus.SEARCHING
     private var recorder: SessionStore.Recorder? = null
@@ -143,6 +150,7 @@ class EngineHost(private val app: ApexApp) {
         imuSource.stop()
         demoSource?.stop()
         job?.cancel()
+        deviceTempSource.stop()
         app.voice.shutdown()
         running = false
     }
@@ -405,6 +413,13 @@ class EngineHost(private val app: ApexApp) {
                 ?: Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it >= 19 || it < 6 }
         }
         if (_night.value != n) _night.value = n
+        updateDeviceTemp(now)
+    }
+
+    /** Reads the head unit's temperature while a page shows it, and stops when none does. */
+    private fun updateDeviceTemp(now: Long) {
+        val shown = settings.customProfiles.any { p -> p.widgets.any { it.type == WidgetType.DEVICE_TEMP } }
+        if (shown) deviceTempSource.poll(now) else deviceTempSource.stop()
     }
 
     private fun autoDetect(f: Fix) {

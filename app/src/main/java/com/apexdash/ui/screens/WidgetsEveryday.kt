@@ -33,6 +33,8 @@ import com.apexdash.core.engine.DashState
 import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.sun.Sun
 import com.apexdash.core.trip.TripInfo
+import com.apexdash.core.temp.DeviceTemps
+import com.apexdash.core.temp.TempSource
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.HSpace
 import com.apexdash.ui.components.Numeric
@@ -360,4 +362,28 @@ internal fun OdometerWidget(ctx: WidgetContext, modifier: Modifier) {
     val counted = drives + if (live > 0) 1 else 0
     val sub = if (counted == 0) "NO DRIVES YET" else "$counted ${if (counted == 1) "DRIVE" else "DRIVES"}"
     ValueTile("ODOMETER", shown.toString(), Fmt.distanceUnit(ctx.units), modifier, fitAs = "888888", sub = sub)
+}
+
+/**
+ * The head unit's own temperature, with no internet: the cabin air if it has an air sensor,
+ * otherwise the head unit itself (its board, processor or battery sensor). Never labelled as the
+ * outside air, which a head unit can't measure. Amber with RUNNING HOT from 75 °C (167 °F).
+ */
+@Composable
+internal fun DeviceTempWidget(ctx: WidgetContext, modifier: Modifier) {
+    val p = LocalPalette.current
+    val unit = Fmt.temperatureUnit(ctx.units)
+    val fit = "188"
+    val reading = ctx.deviceTemp.reading
+    if (reading == null) {
+        ValueTile("TEMPERATURE", "—", unit, modifier, valueColor = p.faint, fitAs = fit,
+            sub = if (ctx.deviceTemp.searched) "NO SENSOR" else "CHECKING")
+        return
+    }
+    val hot = reading.source != TempSource.CABIN && reading.celsius >= DeviceTemps.HOT_C
+    ValueTile(
+        reading.source.label, Fmt.temperature(reading.celsius, ctx.units), unit, modifier,
+        valueColor = if (hot) p.amber else p.text,
+        fitAs = fit, sub = if (hot) "RUNNING HOT" else reading.source.detail,
+    )
 }
