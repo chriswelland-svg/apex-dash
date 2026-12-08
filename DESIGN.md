@@ -88,6 +88,9 @@ can be renamed and reset to its starting layout).
     dash stays quick (`FrameGate`).
   - *Reading them:* NEON ROAD and WARP fill the whole panel, so a soft shade sits behind their text,
     sized to it, and the number reads even with the sun passing behind it.
+  - *Colours:* each skin lends them two (`Skin.neon` and `neon2`). LIQUID G and WEIGHT SHIFT heat up
+    round the colour wheel to amber, then red (`heat`): straight across it, blue and amber meet in a
+    muddy khaki. SPOOL's ring uses the LED strip's colours.
   - *No strobing:* a repeating pattern that turns more than half its spacing between frames flickers
     or runs backwards, so wheels level off below that (`showSpin`) and blur instead, and no slow frame
     can carry one past it (`patternStep`).
