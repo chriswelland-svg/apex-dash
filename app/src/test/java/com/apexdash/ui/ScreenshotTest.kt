@@ -304,6 +304,24 @@ class ScreenshotTest {
     @Test fun widgetsTemperatureNoSensor() = pageShot(Skins.Rally, tempPage, night = true, deviceTemp = DeviceTempState(searched = true))
     @Test fun widgetLibraryEverydayTemperature() = pageShot(Skins.Endurance, tempPage, editing = true, library = WidgetCategory.EVERYDAY)
 
+    /** Wide, short panels, where a number could fill the height: the lines under it must stay whole. */
+    private val widePage = page(
+        "WIDE",
+        at(WidgetType.LAP, 0, 0, 12, 2),
+        at(WidgetType.G_RECORDS, 0, 2, 12, 2),
+        at(WidgetType.LAST_CORNER, 0, 4, 6, 2), at(WidgetType.DRAG_TIMER, 6, 4, 6, 2),
+    )
+
+    private val widePage2 = page(
+        "WIDE 2",
+        at(WidgetType.TOTAL_G, 0, 0, 6, 2), at(WidgetType.LAST_BRAKE, 6, 0, 6, 2),
+        at(WidgetType.GPS_SIGNAL, 0, 2, 6, 2), at(WidgetType.CLIMB, 6, 2, 6, 2),
+        at(WidgetType.SUNSET, 0, 4, 6, 2), at(WidgetType.DEVICE_TEMP, 6, 4, 6, 2),
+    )
+
+    @Test fun widgetsWide() = pageShot(Skins.Motorsport, widePage)
+    @Test fun widgetsWide2Rally() = pageShot(Skins.Rally, widePage2)
+
     @Test fun widgetsG() = pageShot(Skins.Motorsport, gPage)
     @Test fun widgetsGRetro() = pageShot(Skins.Retro, gPage)
     @Test fun widgetsTrack() = pageShot(Skins.Motorsport, trackPage)

@@ -233,9 +233,9 @@ gradlew.bat testDebugUnitTest
 Runs the 70 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
-catalogue, sunrise and sunset, climb, and reading the head unit's temperature sensors) and the 92 screen renders (every screen, all five skins,
+catalogue, sunrise and sunset, climb, and reading the head unit's temperature sensors) and the 94 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
-every widget at its smallest, and 1024x600).
+every widget at its smallest, wide and short ones, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully
 on (the engine tests and the app build are unaffected). GitHub runs everything, renders included,
 for every pull request and every push to `main`: download the screens from the run's

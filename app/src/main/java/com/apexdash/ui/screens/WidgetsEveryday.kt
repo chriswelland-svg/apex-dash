@@ -210,7 +210,8 @@ internal fun ClimbWidget(ctx: WidgetContext, modifier: Modifier) {
                 val showRoad = wU - iconW - 14f >= CLIMB_SAMPLE.length * subSize0 * CLIMB_EM
                 val textW = if (showRoad) wU - iconW - 14f else wU
                 val subSize = min(subSize0, textW / (CLIMB_SAMPLE.length * CLIMB_EM)).coerceAtLeast(12f)
-                val size = fitNumber("+88", "%", textW, hU - subSize - 10f)
+                val box = lineBox()
+                val size = box.capNumber(fitNumber("+88", "%", textW, hU - subSize - 10f), hU, 6f + box.bottomLine(subSize))
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     if (showRoad) {
                         Slope(grade, color, Modifier.width(iconW.u).fillMaxHeight(0.7f))
@@ -318,7 +319,8 @@ internal fun GpsSignalWidget(ctx: WidgetContext, modifier: Modifier) {
             val hU = maxHeight.value / d.scale
             val iconW = min(hU * 0.9f, wU * 0.3f)
             val subSize = (hU * 0.14f).coerceIn(13f, 19f)
-            val size = fitNumber("88", "SATS", wU - iconW - 14f, hU - subSize - 10f)
+            val box = lineBox()
+            val size = box.capNumber(fitNumber("88", "SATS", wU - iconW - 14f, hU - subSize - 10f), hU, 6f + box.bottomLine(subSize))
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 SignalBars(bars, barColor, Modifier.width(iconW.u).fillMaxHeight(0.62f))
                 HSpace(14f)

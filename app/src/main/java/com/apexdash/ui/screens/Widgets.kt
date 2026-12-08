@@ -57,6 +57,10 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.apexdash.ui.components.dashStyle
+import com.apexdash.ui.theme.LocalSkin
 
 /** Totals over every saved drive (demo drives don't count), for the odometer. */
 data class Odometer(val distanceM: Double = 0.0, val drives: Int = 0)
@@ -269,6 +273,37 @@ internal fun fitWord(word: String, wU: Float, hU: Float): Float {
 }
 
 /**
+ * How tall the current skin draws a line for its size, so a number never pushes the lines under it
+ * out of their panel. Typefaces leave room above and below the letters ([textEm] is 1.2 for Barlow
+ * Condensed); Retro's segment digits don't ([digitEm]).
+ */
+internal class LineBox(private val textEm: Float, private val digitEm: Float) {
+    /** The height of a line of text this [size]. */
+    fun line(size: Float): Float = size * textEm
+
+    /** The height a bottom line in capitals needs: it can lose the empty space under its letters. */
+    fun bottomLine(size: Float): Float = size * (textEm - 0.2f)
+
+    /** A number's [size], or less if it would leave [others] (the lines and gaps sharing [hU]) short of room. */
+    fun capNumber(size: Float, hU: Float, others: Float): Float = min(size, (hU - others) / digitEm).coerceAtLeast(14f)
+
+    /** The same for a word in the skin's typeface. */
+    fun capWord(size: Float, hU: Float, others: Float): Float = min(size, (hU - others) / textEm).coerceAtLeast(14f)
+}
+
+@Composable
+internal fun lineBox(): LineBox {
+    val skin = LocalSkin.current
+    val measurer = rememberTextMeasurer()
+    val style = dashStyle(100f, Color.White, FontWeight.Bold)
+    val px = with(LocalDensity.current) { 100.u.toPx() }
+    return remember(skin, style, px) {
+        val text = measurer.measure("0", style).size.height / px
+        LineBox(text, if (skin.segments) skin.sizeScale else text)
+    }
+}
+
+/**
  * One labelled number in a widget that shows several: the number fills the space it's given,
  * with [sub] and [note] as small lines under it. With [top], it sits at the top of its space
  * instead of in the middle, so the labels of a row of them line up whatever their numbers' sizes.
@@ -299,7 +334,12 @@ internal fun MiniStat(
         val topGap = if (top) hU * 0.06f else 0f
         val reserved = topGap + labelSize + 6f + (if (sub != null) subSize + 6f else 0f) + (if (note != null) subSize + 4f else 0f)
         val sample = if (fitAs.length >= value.length) fitAs else value
-        val size = fitNumber(sample, unit, wU, hU - reserved)
+        val box = lineBox()
+        val fitted = fitNumber(sample, unit, wU, hU - reserved)
+        val size = if (sub == null && note == null) fitted else box.capNumber(
+            fitted, hU,
+            topGap + box.line(labelSize) + 4f + (if (sub != null) 4f + box.line(subSize) else 0f) + (if (note != null) 2f + box.bottomLine(subSize) else 0f),
+        )
         Column(Modifier.fillMaxSize(), horizontalAlignment = align, verticalArrangement = if (top) Arrangement.Top else Arrangement.Center) {
             if (top) VSpace(topGap)
             Label(label, size = labelSize)
@@ -421,7 +461,10 @@ internal fun ValueTile(
             val hU = maxHeight.value / d.scale
             val reserved = (if (sub != null) 30f else 0f) + (if (footer != null) 24f else 0f)
             val sample = if (fitAs.length >= value.length) fitAs else value
-            val beside = fitNumber(sample, unit, wU, hU - reserved)
+            val box = lineBox()
+            val under = (if (sub != null) 8f + box.bottomLine(18f) else 0f) + (if (footer != null) 20f else 0f)
+            val fitted = fitNumber(sample, unit, wU, hU - reserved)
+            val beside = if (under > 0f) box.capNumber(fitted, hU, under) else fitted
             val stackedRaw = fitNumber(sample, null, wU, hU - reserved - STACKED_UNIT_SPACE)
             val stackedUnit = (stackedRaw * 0.1f).coerceIn(18f, 30f)
             val stacked = fitNumber(sample, null, wU, hU - reserved - stackedUnit - 14f)
@@ -507,7 +550,8 @@ private fun LapWidget(ctx: WidgetContext, modifier: Modifier) {
             if (lap == null) {
                 DText("Set a start/finish line on the TRACK tab and your laps are timed here.", 19f, color = p.textDim, weight = FontWeight.Medium, maxLines = 3)
             } else {
-                val clockSize = fitNumber("0:00.0", null, wU * 0.56f, hU - 26f)
+                val box = lineBox()
+                val clockSize = box.capNumber(fitNumber("0:00.0", null, wU * 0.56f, hU - 26f), hU, 6f + box.bottomLine(18f))
                 val deltaSize = fitNumber("+0.00", null, wU * 0.38f, hU * 0.7f)
                 val delta = lap.deltaMs
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

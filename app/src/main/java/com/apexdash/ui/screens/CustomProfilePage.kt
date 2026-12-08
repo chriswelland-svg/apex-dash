@@ -80,6 +80,8 @@ import com.apexdash.ui.components.panel
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.u
 import kotlin.math.roundToInt
+import com.apexdash.ui.theme.LocalDims
+import kotlin.math.min
 
 /** Cell positions in pixels for the 12 x 6 grid filling a [w] x [h] area. */
 private class GridGeometry(w: Float, h: Float, val gap: Float) {
@@ -388,7 +390,11 @@ fun ColumnScope.EditRail(
     val p = LocalPalette.current
     Label("EDITING", color = p.accent, size = 15f)
     VSpace(4f)
-    DText(name, 21f, color = p.text, weight = FontWeight.Bold, maxLines = 2)
+    // A long single word shrinks to fit the rail rather than breaking in two.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val longest = name.split(' ').maxOf { it.length }.coerceAtLeast(1)
+        DText(name, min(21f, maxWidth.value / LocalDims.current.scale / (longest * 0.56f)), color = p.text, weight = FontWeight.Bold, maxLines = 2)
+    }
     VSpace(16f)
     RailAction("+ ADD", onAdd, accentText = true)
     VSpace(8f)
