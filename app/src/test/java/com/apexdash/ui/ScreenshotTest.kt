@@ -68,6 +68,7 @@ import com.apexdash.ui.theme.Skins
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
+import com.apexdash.core.sun.Sun
 
 /** Renders every screen with data produced by the real engine driving the simulated circuit. */
 class ScreenshotTest {
@@ -168,9 +169,11 @@ class ScreenshotTest {
         ignition: Ignition = Ignition.OFF,
         units: UnitSystem = UnitSystem.IMPERIAL,
         deviceTemp: DeviceTempState = DeviceTempState(DeviceTemp(41.6, TempSource.CHIP), searched = true),
+        seconds: Double = midLapSeconds,
+        tweak: (DashState) -> DashState = { it },
     ) {
-        val e = engineAt(midLapSeconds, withTrack = true)
-        val s = stateOf(e)
+        val e = engineAt(seconds, withTrack = true)
+        val s = tweak(stateOf(e))
         val clock = MutableStateFlow(e.lastFix!!.elapsedMs + 400)
         val ctx = WidgetContext(
             s, units, true, clock, LedMode.G_LOAD, 67.0,
@@ -303,6 +306,64 @@ class ScreenshotTest {
     /** A head unit that lets Apex read none of its sensors. */
     @Test fun widgetsTemperatureNoSensor() = pageShot(Skins.Rally, tempPage, night = true, deviceTemp = DeviceTempState(searched = true))
     @Test fun widgetLibraryEverydayTemperature() = pageShot(Skins.Endurance, tempPage, editing = true, library = WidgetCategory.EVERYDAY)
+
+    // ---------------------------------------------------------------- 1.8: gauges that move
+
+    /** When the demo drive does something most: the second, up to mid-lap, where [of] is greatest. */
+    private fun momentOf(of: (DashState) -> Double): Double {
+        val e = TelemetryEngine().apply { setTrack(drive.track) }
+        var best = Double.NEGATIVE_INFINITY
+        var at = 0.0
+        for (fix in drive.fixes(start, 1_764_345_600_000L)) {
+            val second = (fix.elapsedMs - start) / 1000.0
+            if (second > midLapSeconds) break
+            e.onFix(fix)
+            val v = of(stateOf(e))
+            if (v > best) { best = v; at = second }
+        }
+        return at
+    }
+
+    private val rightCorner get() = momentOf { it.gInfo.lat }
+    private val leftCorner get() = momentOf { -it.gInfo.lat }
+    private val hardBraking get() = momentOf { -it.gInfo.lon }
+    private val launch get() = momentOf { it.gInfo.lon }
+
+    private val motionPage = page(
+        "MOTION",
+        at(WidgetType.WEIGHT_SHIFT, 0, 0, 5, 3), at(WidgetType.NEON_ROAD, 5, 0, 7, 3),
+        at(WidgetType.LIQUID_G, 0, 3, 3, 3), at(WidgetType.SPOOL, 3, 3, 3, 3), at(WidgetType.BRAKE_GLOW, 6, 3, 3, 3), at(WidgetType.WARP, 9, 3, 3, 3),
+    )
+
+    /** Each at its smallest, then stretched wide. */
+    private val motionSmall = page(
+        "MOTION SMALL",
+        at(WidgetType.WEIGHT_SHIFT, 0, 0), at(WidgetType.NEON_ROAD, 3, 0), at(WidgetType.WARP, 6, 0), at(WidgetType.LIQUID_G, 9, 0),
+        at(WidgetType.SPOOL, 0, 2), at(WidgetType.BRAKE_GLOW, 2, 2), at(WidgetType.LIQUID_G, 4, 2, 4, 2), at(WidgetType.SPOOL, 8, 2, 4, 2),
+        at(WidgetType.BRAKE_GLOW, 0, 4, 5, 2), at(WidgetType.NEON_ROAD, 5, 4, 7, 2),
+    )
+
+    private val motionBig = page("MOTION BIG", at(WidgetType.WEIGHT_SHIFT, 0, 0, 7, 6), at(WidgetType.LIQUID_G, 7, 0, 5, 6))
+    private val roadBig = page("NEON ROAD", at(WidgetType.NEON_ROAD, 0, 0, 12, 6))
+
+    /** The state moved to [minutes] before sunset (after it, if negative), facing [off] degrees to the side of the sun. */
+    private fun atSunset(minutes: Int, off: Double): (DashState) -> DashState = { s ->
+        val t = Sun.nextEvent(s.utcMs, s.lat!!, s.lon!!)!!.utcMs - minutes * 60_000L
+        s.copy(utcMs = t, headingDeg = Sun.azimuthDeg(t, s.lat!!, s.lon!!) + off)
+    }
+
+    @Test fun motionRightCorner() = pageShot(Skins.Motorsport, motionPage, seconds = rightCorner)
+    @Test fun motionLeftCornerRetro() = pageShot(Skins.Retro, motionPage, seconds = leftCorner)
+    @Test fun motionBrakingEndurance() = pageShot(Skins.Endurance, motionPage, seconds = hardBraking, tweak = atSunset(35, -14.0))
+    @Test fun motionLaunchGt() = pageShot(Skins.Gt, motionPage, seconds = launch)
+    @Test fun motionNightRally() = pageShot(Skins.Rally, motionPage, night = true, tweak = atSunset(-90, 0.0))
+    /** Before setting off: everything at rest. */
+    @Test fun motionParked() = pageShot(Skins.Motorsport, motionPage, seconds = 3.0)
+    @Test fun motionIgnition() = pageShot(Skins.Endurance, motionPage, seconds = 3.0, ignition = Ignition(0.9f, 0.36f))
+    @Test fun motionSmallest() = pageShot(Skins.Motorsport, motionSmall, seconds = rightCorner)
+    @Test fun motionSmallestGt() = pageShot(Skins.Gt, motionSmall, seconds = hardBraking)
+    @Test fun motionBig() = pageShot(Skins.Endurance, motionBig, seconds = leftCorner)
+    @Test fun neonRoadBig() = pageShot(Skins.Gt, roadBig, seconds = leftCorner, tweak = atSunset(8, 12.0))
 
     /** Wide, short panels, where a number could fill the height: the lines under it must stay whole. */
     private val widePage = page(

@@ -53,6 +53,7 @@ import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.TileStyle
 import com.apexdash.ui.theme.u
+import androidx.compose.ui.draw.drawBehind
 
 /** Text style in the current skin's typeface. [size] is in design units before the skin's size correction. */
 @Composable
@@ -277,7 +278,7 @@ fun Modifier.panel(shape: Shape = tileShape(), borderColor: Color? = null): Modi
 
 /**
  * The basic dashboard panel with a small label on top. [onLabelRight] turns the right-hand label
- * into a small button (used for RESET).
+ * into a small button (used for RESET). [scene] is drawn across the whole panel, behind the label.
  */
 @Composable
 fun Tile(
@@ -289,11 +290,12 @@ fun Tile(
     padH: Float = 16f,
     padV: Float = 12f,
     onLabelRight: (() -> Unit)? = null,
+    scene: (DrawScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val p = LocalPalette.current
     val skin = LocalSkin.current
-    Column(modifier.panel().padding(horizontal = padH.u, vertical = padV.u)) {
+    Column(modifier.panel().then(if (scene != null) Modifier.drawBehind(scene) else Modifier).padding(horizontal = padH.u, vertical = padV.u)) {
         if (label != null || labelRight != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (label != null && skin.tileStyle == TileStyle.RALLY) {

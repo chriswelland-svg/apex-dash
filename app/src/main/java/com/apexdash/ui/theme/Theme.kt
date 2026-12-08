@@ -555,6 +555,9 @@ class Skin(
     val sunray: Boolean = false,
     /** The lap number on TRACK sits in a race-number roundel. */
     val roundel: Boolean = false,
+    /** The two colours the moving gauges glow in, picked from the palette so they dim and fade with it. */
+    val neon: (Palette) -> Color = { it.ledLow },
+    val neon2: (Palette) -> Color = { it.accent },
 ) {
     fun palette(night: Boolean) = if (night) this.night else day
 }
@@ -564,6 +567,7 @@ object Skins {
         SkinId.MOTORSPORT, "MOTORSPORT", "Race-car dash",
         MotorsportDay, MotorsportNight, Barlow, italic = false, sizeScale = 1f,
         tileStyle = TileStyle.FLAT, radius = 5f, ledShape = LedShape.ROUNDED,
+        neon = { it.accent }, neon2 = { it.blue }, // its first LED colour is green, which means throttle
     )
     val Rally = Skin(
         SkinId.RALLY, "RALLY", "Blue and gold stage dash",

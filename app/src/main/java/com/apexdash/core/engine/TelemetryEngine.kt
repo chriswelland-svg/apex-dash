@@ -50,6 +50,7 @@ class TelemetryEngine(
     private val trip = TripComputer()
     private val gstats = GStats()
     private val climb = com.apexdash.core.physics.ClimbTracker()
+    private val brakeHeat = com.apexdash.core.physics.BrakeHeat()
     private val perf = PerfTimer(settings.rollout)
     private val rolling = RollingTimer()
     private val delta = DeltaTracker()
@@ -154,6 +155,7 @@ class TelemetryEngine(
             pushTrail(fix.elapsedMs, g)
             gstats.onG(fix.elapsedMs, g, speedMps)
             trip.onG(gstats.smoothed, speedMps)
+            brakeHeat.onG(fix.elapsedMs, gstats.smoothed.lon, speedMps)
         }
 
         val dtS = dtMs / 1000.0
@@ -188,6 +190,7 @@ class TelemetryEngine(
         gSource = GSource.IMU
         gstats.onG(sample.elapsedMs, gi, speedMps)
         trip.onG(gstats.smoothed, speedMps)
+        brakeHeat.onG(sample.elapsedMs, gstats.smoothed.lon, speedMps)
         pushTrail(sample.elapsedMs, gi)
     }
 
@@ -372,6 +375,7 @@ class TelemetryEngine(
         trail.clear()
         trip.reset()
         climb.reset()
+        brakeHeat.reset()
         gstats.reset()
         perf.reset()
         rolling.reset()
@@ -416,6 +420,7 @@ class TelemetryEngine(
             lon = f?.lon,
             climbMps = climb.climbMps,
             gradePct = climb.gradePct,
+            brakeHeat = brakeHeat.level.toFloat(),
         )
     }
 

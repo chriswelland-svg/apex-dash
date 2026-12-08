@@ -10,7 +10,17 @@ import kotlin.math.sin
  * Lets the app switch to its dimmed night palette at dusk with no network or light sensor.
  */
 object Sun {
-    fun elevationDeg(utcMs: Long, lat: Double, lon: Double): Double {
+    fun elevationDeg(utcMs: Long, lat: Double, lon: Double): Double = position(utcMs, lat, lon) { dec, hourAngle, latR ->
+        Math.toDegrees(asin(sin(latR) * sin(dec) + cos(latR) * cos(dec) * cos(hourAngle)))
+    }
+
+    /** The compass direction of the sun: 90 in the east at an equinox sunrise, 180 due south, 270 in the west. */
+    fun azimuthDeg(utcMs: Long, lat: Double, lon: Double): Double = position(utcMs, lat, lon) { dec, hourAngle, latR ->
+        norm360(Math.toDegrees(atan2(-sin(hourAngle) * cos(dec), sin(dec) * cos(latR) - cos(dec) * cos(hourAngle) * sin(latR))))
+    }
+
+    /** The sun's declination and hour angle (both radians, west positive) and the latitude in radians. */
+    private inline fun position(utcMs: Long, lat: Double, lon: Double, then: (Double, Double, Double) -> Double): Double {
         val n = utcMs / 86_400_000.0 + 2_440_587.5 - 2_451_545.0 // days since J2000
         val meanLon = norm360(280.460 + 0.9856474 * n)
         val g = Math.toRadians(norm360(357.528 + 0.9856003 * n))
@@ -20,8 +30,7 @@ object Sun {
         val dec = asin(sin(eps) * sin(lambda))
         val gmstHours = ((18.697374558 + 24.06570982441908 * n) % 24 + 24) % 24
         val hourAngle = Math.toRadians(gmstHours * 15 + lon) - ra
-        val latR = Math.toRadians(lat)
-        return Math.toDegrees(asin(sin(latR) * sin(dec) + cos(latR) * cos(dec) * cos(hourAngle)))
+        return then(dec, hourAngle, Math.toRadians(lat))
     }
 
     /** Night once the sun is a little below the horizon (civil dusk), so the dash dims as headlights go on. */
