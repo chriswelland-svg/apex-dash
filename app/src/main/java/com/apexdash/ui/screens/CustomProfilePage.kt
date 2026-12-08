@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -71,17 +72,18 @@ import com.apexdash.ui.components.ButtonStyle
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.DashButton
 import com.apexdash.ui.components.Label
+import com.apexdash.ui.components.LocalMotionFps
 import com.apexdash.ui.components.Segmented
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.VSpace
 import com.apexdash.ui.components.controlShape
 import com.apexdash.ui.components.dashStyle
 import com.apexdash.ui.components.panel
+import com.apexdash.ui.theme.LocalDims
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.u
-import kotlin.math.roundToInt
-import com.apexdash.ui.theme.LocalDims
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Cell positions in pixels for the 12 x 6 grid filling a [w] x [h] area. */
 private class GridGeometry(w: Float, h: Float, val gap: Float) {
@@ -474,7 +476,10 @@ fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () 
                     horizontalArrangement = Arrangement.spacedBy(10.u),
                     verticalArrangement = Arrangement.spacedBy(10.u),
                 ) {
-                    items(WidgetType.offered(category), key = { it.name }) { type -> WidgetCard(type, ctx) { onPick(type) } }
+                    items(WidgetType.offered(category), key = { it.name }) { type ->
+                        // Several moving gauges can be on show at once here: slower frames keep the list smooth.
+                        CompositionLocalProvider(LocalMotionFps provides 12) { WidgetCard(type, ctx) { onPick(type) } }
+                    }
                 }
             }
         }

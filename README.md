@@ -5,19 +5,37 @@ every drive. Works from GPS alone, so nothing connects to the car's ECU and your
 stays plugged in.
 
 <p>
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_motionBrakingEndurance.png" width="49%" alt="Moving gauges under braking: weight shift, neon road, liquid G, spool, brake glow and warp">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveEndurance.png" width="49%" alt="Drive screen, Endurance skin: powder blue rail with a marigold stripe, sunray G dial">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsG.png" width="49%" alt="G-force widgets on a custom page: G needle, grip used, driving state, G records, corner stats">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsGauges.png" width="49%" alt="Analog speedo, speed arc, compass rose and the timer widgets, GT skin">
-  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsTrack.png" width="49%" alt="Track-day widgets: live map, delta bar, sectors, lap list">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_customEditing.png" width="49%" alt="Editing a custom profile">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_gForce.png" width="49%" alt="G-FORCE screen, Motorsport skin">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveRetro.png" width="49%" alt="Drive screen, Retro skin with segment digits">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
 
-**Download:** `Apex-1.7.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+**Download:** `Apex-1.8.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
 (1.9 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 1.8**
+- **Six gauges that move**, for your custom pages (*GAUGES* tab, 52 widgets in all):
+  - **WEIGHT SHIFT:** a glowing wireframe car that leans in corners, dives under braking and squats
+    under power. The patch under each tyre swells and turns amber, then red, as the weight moves onto it.
+  - **LIQUID G:** a porthole of glowing liquid that sloshes up the side like a glass of water would.
+    Its surface settles at the mark for your cornering G. Braking lifts it, accelerating drops it.
+  - **NEON ROAD:** a neon road that rushes by at your speed and bends with your turns. The hills stay
+    put as you turn, and the sun is where the real one is: big and red as it sets, with stars after dark.
+  - **WARP:** streaks of light flying past your speed, leaning into your turns and red as you brake.
+  - **SPOOL:** a turbo's compressor wheel that spins up and glows as you accelerate, with a mark at
+    this drive's best. It follows acceleration G, not boost, which Apex can't read.
+  - **BRAKE GLOW:** a drilled brake disc that heats from grey to orange as you brake, throws sparks
+    under hard braking, and cools as you drive on. The number is your braking G. The heat is an estimate,
+    exaggerated for show.
+- They keep moving smoothly between once-a-second GPS readings, and follow a motion sensor almost at
+  once if your head unit has one. They take your skin's colours, dim at night and join the start-up
+  sweep. When you're parked they stop.
 
 **New in 1.7**
 - **ENDURANCE skin** (*Setup > Skin*), in the livery of the 1960s Le Mans racers: the powder blue
@@ -160,7 +178,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.7.0.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.8.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -230,10 +248,10 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 70 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 85 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
-catalogue, sunrise and sunset, climb, and reading the head unit's temperature sensors) and the 94 screen renders (every screen, all five skins,
+catalogue, the sun, climb, reading the head unit's temperature sensors, and what moves the moving gauges) and the 107 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
 every widget at its smallest, wide and short ones, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully

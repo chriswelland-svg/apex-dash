@@ -110,7 +110,7 @@ class ProfilesTest {
         }
         val tabs = WidgetCategory.entries.flatMap { WidgetType.offered(it) }
         assertEquals(WidgetType.entries.filter { it.offered }, tabs.sortedBy { it.ordinal })
-        assertEquals(46, tabs.size)
+        assertEquals(52, tabs.size)
         assertEquals("titles are unique", tabs.size, tabs.map { it.title }.toSet().size)
         assertTrue(WidgetType.MUSIC !in tabs)
     }

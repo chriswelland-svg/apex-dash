@@ -10,9 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -23,7 +25,9 @@ import com.apexdash.ui.theme.LedShape
 import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
+import com.apexdash.ui.theme.Palette
 import com.apexdash.ui.theme.TileStyle
+import com.apexdash.ui.theme.led
 import com.apexdash.ui.theme.u
 import kotlin.math.PI
 import kotlin.math.abs
@@ -32,9 +36,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import com.apexdash.ui.theme.Palette
 
 /** Where a round dial sits in its box: radius and centre (in whatever units the box was given in). */
 class DialFit(val r: Float, val c: Offset)
@@ -222,11 +223,7 @@ fun LedArc(level: Float, modifier: Modifier = Modifier, sweepDeg: Float = 240f, 
         for (i in 0 until segments) {
             val pos = (i + 0.5f) / segments
             val on = pos <= lit
-            val c = when {
-                pos < 0.6f -> p.ledLow
-                pos < 0.85f -> p.ledMid
-                else -> p.ledHigh
-            }
+            val c = p.led(pos)
             val a = start + i * per + gap / 2f
             if (on && (shape == LedShape.BAR || shape == LedShape.VFD)) {
                 drawArc(c.copy(alpha = 0.25f), a - gap * 0.4f, per - gap * 0.2f, false, tl, box, style = Stroke(band * 1.35f))

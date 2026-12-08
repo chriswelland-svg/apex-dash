@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.zIndex
 import com.apexdash.ui.theme.LocalDims
 import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
@@ -277,7 +279,7 @@ fun Modifier.panel(shape: Shape = tileShape(), borderColor: Color? = null): Modi
 
 /**
  * The basic dashboard panel with a small label on top. [onLabelRight] turns the right-hand label
- * into a small button (used for RESET).
+ * into a small button (used for RESET). [scene] is drawn across the whole panel, behind the label.
  */
 @Composable
 fun Tile(
@@ -289,13 +291,15 @@ fun Tile(
     padH: Float = 16f,
     padV: Float = 12f,
     onLabelRight: (() -> Unit)? = null,
+    scene: (DrawScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val p = LocalPalette.current
     val skin = LocalSkin.current
-    Column(modifier.panel().padding(horizontal = padH.u, vertical = padV.u)) {
+    Column(modifier.panel().then(if (scene != null) Modifier.drawBehind(scene) else Modifier).padding(horizontal = padH.u, vertical = padV.u)) {
         if (label != null || labelRight != null) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Above the content, so a gauge's glow can reach up behind the title.
+            Row(Modifier.fillMaxWidth().zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
                 if (label != null && skin.tileStyle == TileStyle.RALLY) {
                     SlantMark(p.accent)
                     HSpace(8f)

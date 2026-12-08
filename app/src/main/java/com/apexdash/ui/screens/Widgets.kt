@@ -200,6 +200,12 @@ fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
         WidgetType.GPS_SIGNAL -> GpsSignalWidget(ctx, modifier)
         WidgetType.ODOMETER -> OdometerWidget(ctx, modifier)
         WidgetType.DEVICE_TEMP -> DeviceTempWidget(ctx, modifier)
+        WidgetType.WEIGHT_SHIFT -> WeightShiftWidget(ctx, modifier)
+        WidgetType.LIQUID_G -> LiquidGWidget(ctx, modifier)
+        WidgetType.NEON_ROAD -> NeonRoadWidget(ctx, modifier)
+        WidgetType.WARP -> WarpWidget(ctx, modifier)
+        WidgetType.SPOOL -> SpoolWidget(ctx, modifier)
+        WidgetType.BRAKE_GLOW -> BrakeGlowWidget(ctx, modifier)
     }
 }
 

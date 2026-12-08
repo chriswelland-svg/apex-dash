@@ -93,6 +93,14 @@ enum class WidgetType(
 
     // 1.7: everyday
     DEVICE_TEMP("TEMPERATURE", "Cabin or head unit, from its own sensor", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
+
+    // 1.8: gauges that move
+    WEIGHT_SHIFT("WEIGHT SHIFT", "A car that leans onto its tyres", WidgetCategory.GAUGES, 3, 2, 4, 3),
+    LIQUID_G("LIQUID G", "Glowing liquid that climbs to your G", WidgetCategory.GAUGES, 2, 2, 3, 3),
+    NEON_ROAD("NEON ROAD", "Bends as you turn, under the real sun", WidgetCategory.GAUGES, 3, 2, 5, 3),
+    WARP("WARP", "Streaks of light flying past your speed", WidgetCategory.GAUGES, 3, 2, 4, 3),
+    SPOOL("SPOOL", "Turbo wheel driven by acceleration", WidgetCategory.GAUGES, 2, 2, 3, 3),
+    BRAKE_GLOW("BRAKE GLOW", "Brake disc that heats up (estimated)", WidgetCategory.GAUGES, 2, 2, 3, 3),
     ;
 
     /** False for retired widgets, which the picker leaves out. */

@@ -106,7 +106,7 @@ object ApLogParser {
         var header: List<String>? = null
         while (true) {
             val line = br.readLine() ?: break
-            val cells = split(line.removePrefix("﻿"))
+            val cells = split(line.removePrefix("\uFEFF"))
             if (cells.isNotEmpty() && cells[0].lowercase(Locale.US).startsWith("time")) {
                 header = cells
                 break

@@ -83,6 +83,8 @@ data class DashState(
     /** Climb rate (m/s, up positive) and road gradient (%) from smoothed GPS altitude. */
     val climbMps: Double? = null,
     val gradePct: Double? = null,
+    /** How hot the brakes look, 0 to 1 (an estimate for show, see BrakeHeat). */
+    val brakeHeat: Float = 0f,
 )
 
 /** Read-only view of a growing path. Arrays are append-only, so a view never changes under a reader. */

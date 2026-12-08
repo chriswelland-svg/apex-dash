@@ -49,11 +49,11 @@ private fun speedTop(units: UnitSystem): Float = if (units == UnitSystem.IMPERIA
 
 /** True while there's no speed to show (no fix yet, outside the demo and the start-up sweep). */
 @Composable
-private fun noSpeed(s: DashState): Boolean = s.gps.status != GpsStatus.FIX && !s.demo && !LocalIgnition.current.active
+internal fun noSpeed(s: DashState): Boolean = s.gps.status != GpsStatus.FIX && !s.demo && !LocalIgnition.current.active
 
 /** The digits under a speed dial count smoothly between 1 Hz fixes, like the Drive page's. */
 @Composable
-private fun countingSpeed(s: DashState, units: UnitSystem): Int {
+internal fun countingSpeed(s: DashState, units: UnitSystem): Int {
     val slow = s.gps.hz in 0.1..3.0
     val shown by animateFloatAsState(speedIn(s, units), tween(if (slow) 900 else 120, easing = LinearEasing), label = "dialDigits")
     val ign = LocalIgnition.current.level
