@@ -32,6 +32,7 @@ import com.apexdash.core.motion.Glide
 import com.apexdash.core.motion.HeadingGlide
 import com.apexdash.core.motion.NeonRoad
 import com.apexdash.core.motion.StarField
+import com.apexdash.core.motion.patternStep
 import com.apexdash.core.sun.Sun
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.GlowPen
@@ -158,7 +159,7 @@ private class RoadScene(start: Ride, startHeading: Float?) {
         bend.step(NeonRoad.bend(r.lat, r.speed), dt, r.gSpan)
         heading.step(to, dt, r.speedSpan)
         sweep = r.sweep
-        along = (along + max(v, r.sweep * 40f) * dt) % REPEAT_M
+        along = (along + patternStep(max(v, r.sweep * 40f), dt, LINE_M)) % REPEAT_M
         return v > 0f || r.sweep > 0f || !lat.settled || !lon.settled || !bend.settled || !heading.settled
     }
 

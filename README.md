@@ -248,10 +248,10 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 83 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 85 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
-catalogue, the sun, climb, reading the head unit's temperature sensors, and what moves the moving gauges) and the 106 screen renders (every screen, all five skins,
+catalogue, the sun, climb, reading the head unit's temperature sensors, and what moves the moving gauges) and the 107 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
 every widget at its smallest, wide and short ones, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully

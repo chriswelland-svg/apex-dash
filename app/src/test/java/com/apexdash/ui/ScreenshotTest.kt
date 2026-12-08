@@ -364,6 +364,7 @@ class ScreenshotTest {
     @Test fun motionRightCorner() = pageShot(Skins.Motorsport, motionPage, seconds = rightCorner)
     @Test fun motionLeftCornerRetro() = pageShot(Skins.Retro, motionPage, seconds = leftCorner)
     @Test fun motionBrakingEndurance() = onUtahTime { pageShot(Skins.Endurance, motionPage, seconds = hardBraking, tweak = atSunset(35, -14.0)) }
+    @Test fun motionLaunch() = pageShot(Skins.Motorsport, motionPage, seconds = launch)
     @Test fun motionLaunchGt() = pageShot(Skins.Gt, motionPage, seconds = launch)
     @Test fun motionNightRally() = onUtahTime { pageShot(Skins.Rally, motionPage, night = true, tweak = atSunset(-90, 0.0)) }
     /** Before setting off: everything at rest. */

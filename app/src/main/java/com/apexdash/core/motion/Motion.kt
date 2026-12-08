@@ -2,6 +2,7 @@ package com.apexdash.core.motion
 
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sign
 
@@ -94,14 +95,23 @@ class Spring(private val stiffness: Float, private val damping: Float) {
 
 /**
  * Lets through at most [fps] of the display's frames a second. The moving gauges are the only
- * thing on the dash that redraws all the time, and a head unit's graphics chip is modest.
+ * thing on the dash that redraws all the time, and a head unit's graphics chip is modest. If frames
+ * keep coming late for several seconds it settles for half as many, so the rest of the dash stays quick.
  */
 class FrameGate(fps: Int) {
-    private val everyNs = 1_000_000_000L / fps
+    private var everyNs = 1_000_000_000L / fps
     private var last = NONE
+    private var late = 0
 
-    /** Seconds since the last frame it let through (at most [MAX_S]), or 0 to skip this one. */
-    fun tick(nowNs: Long): Float {
+    /** True once it has settled for half the frames. */
+    var eased = false
+        private set
+
+    /**
+     * Seconds since the last frame it let through (at most [MAX_S]), or 0 to skip this one.
+     * [moving] is false after a gauge has been idling, when a long gap doesn't mean a slow display.
+     */
+    fun tick(nowNs: Long, moving: Boolean = true): Float {
         if (last == NONE) {
             last = nowNs
             return 0f
@@ -110,12 +120,22 @@ class FrameGate(fps: Int) {
         // A little early counts, or a 60 Hz display's every-other frame could just miss.
         if (gap < everyNs * 9 / 10) return 0f
         last = nowNs
+        if (moving && !eased) {
+            late = if (gap > everyNs * 14 / 10) late + 1 else max(0, late - 1)
+            if (late >= TOO_LATE) {
+                eased = true
+                everyNs *= 2
+            }
+        }
         return min(gap / 1e9f, MAX_S)
     }
 
     companion object {
         /** After a pause (parked, or the page hidden) carry on from where things were. */
         const val MAX_S = 0.1f
+
+        /** Late frames, less the ones on time: five seconds' worth at 20 a second. A stutter as a page opens doesn't count. */
+        private const val TOO_LATE = 100
         private const val NONE = Long.MIN_VALUE
     }
 }
@@ -126,3 +146,10 @@ class FrameGate(fps: Int) {
  * run backwards.
  */
 fun showSpin(speedMps: Float, top: Float): Float = top * (1f - exp(-speedMps.coerceAtLeast(0f) / 9f))
+
+/**
+ * How far something with a repeating pattern moves in a frame of [dt] seconds at [rate] a second:
+ * never so much of its [spacing] that it would seem to stand still or run backwards, however slow
+ * the frames get.
+ */
+fun patternStep(rate: Float, dt: Float, spacing: Float): Float = min(rate * dt, spacing * 0.42f)

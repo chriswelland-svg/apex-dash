@@ -1,5 +1,8 @@
 package com.apexdash.core
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.lerp
 import com.apexdash.core.engine.GpsInfo
 import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.engine.TelemetryEngine
@@ -12,10 +15,13 @@ import com.apexdash.core.motion.Spring
 import com.apexdash.core.motion.StarField
 import com.apexdash.core.motion.TyreLoads
 import com.apexdash.core.motion.WireCar
+import com.apexdash.core.motion.patternStep
 import com.apexdash.core.motion.showSpin
 import com.apexdash.core.physics.BrakeHeat
 import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.sun.Sun
+import com.apexdash.ui.components.heat
+import com.apexdash.ui.theme.Skins
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +30,9 @@ import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
+import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 
 /** What moves the 1.8 gauges: weight shift, liquid G, neon road, warp, spool and brake glow. */
 class MotionTest {
@@ -81,12 +89,48 @@ class MotionTest {
         assertEquals(FrameGate.MAX_S, gate.tick(60_000_000_000L), 0f)
     }
 
+    @Test fun aHeadUnitThatCantKeepUpGetsHalfTheFrames() {
+        /** Frames let through in [seconds] of a display that manages one every [everyMs]. */
+        class Run(val gate: FrameGate) {
+            var now = 0L
+            fun frames(seconds: Int, everyMs: Double, moving: Boolean = true): Int =
+                (1..(seconds * 1000 / everyMs).toInt()).count { now += (everyMs * 1e6).toLong(); gate.tick(now, moving) > 0f }
+        }
+        val slow = Run(FrameGate(30))
+        assertEquals("slow: a few seconds' grace", 60, slow.frames(3, 50.0), 1)
+        slow.frames(5, 50.0)
+        assertTrue(slow.gate.eased)
+        assertEquals("then 15 a second, once that lets it breathe", 150, slow.frames(10, 1000 / 60.0), 2)
+
+        val fine = Run(FrameGate(30))
+        fine.frames(3, 50.0) // a stutter as the page opens
+        fine.frames(60, 1000 / 60.0)
+        fine.frames(120, 150.0, moving = false) // parked, only looking in now and then
+        assertFalse(fine.gate.eased)
+        assertEquals(300, fine.frames(10, 1000 / 60.0), 1)
+        val fifty = Run(FrameGate(30))
+        fifty.frames(60, 20.0)
+        assertFalse("a 50 Hz display is fine too", fifty.gate.eased)
+    }
+
+    private fun assertEquals(message: String, expected: Int, actual: Int, within: Int) =
+        assertTrue("$message: $actual", abs(actual - expected) <= within)
+
+    private fun assertEquals(expected: Int, actual: Int, within: Int) = assertEquals("frames", expected, actual, within)
+
     @Test fun wheelsNeverTurnFarEnoughToStrobe() {
         // The turbo wheel repeats every 60 degrees and the brake disc's holes every 25.7.
-        val frame = 1 / 30f
+        val blades = (PI / 3).toFloat()
+        val holes = (2 * PI / 14).toFloat()
         for (mph in 0..160 step 10) {
-            assertTrue(showSpin(mph / 2.237f, 9f) * frame < PI / 3 / 2)
-            assertTrue(showSpin(mph / 2.237f, 5.5f) * frame < 2 * PI / 14 / 2)
+            val blade = showSpin(mph / 2.237f, 9f)
+            val hole = showSpin(mph / 2.237f, 5.5f)
+            assertEquals("at 30 frames a second nothing holds them back", blade / 30f, patternStep(blade, 1 / 30f, blades), 1e-6f)
+            assertEquals(hole / 30f, patternStep(hole, 1 / 30f, holes), 1e-6f)
+            for (dt in listOf(1 / 20f, 1 / 15f, FrameGate.MAX_S)) {
+                assertTrue(patternStep(blade, dt, blades) < blades / 2)
+                assertTrue(patternStep(hole, dt, holes) < holes / 2)
+            }
         }
         assertEquals(0f, showSpin(0f, 9f), 0f)
         assertTrue(showSpin(30f, 9f) > showSpin(10f, 9f))
@@ -204,6 +248,24 @@ class MotionTest {
         assertTrue("and it cools between corners", heat.zipWithNext().any { (a, b) -> b < a })
         e.resetSession()
         assertEquals(0f, e.dashState(GpsInfo(GpsStatus.FIX), recording = true).brakeHeat, 0f)
+    }
+
+    @Test fun heatingUpStaysVividInEverySkin() {
+        fun vivid(c: Color) = c.convert(ColorSpaces.Oklab).let { hypot(it.green, it.blue) }
+        for (skin in Skins.all) for (night in listOf(false, true)) {
+            val p = skin.palette(night)
+            val cool = skin.neon(p)
+            // Screens can't show teal quite as vivid as blue or gold, so a little less is fine.
+            val least = min(vivid(cool), min(vivid(p.amber), vivid(p.red))) * 0.7f
+            for (i in 0..40) {
+                val c = heat(cool, p.amber, p.red, i / 40f)
+                assertTrue("${skin.title} at ${i / 40f}: ${vivid(c)} of $least", vivid(c) >= least)
+                assertFalse("${skin.title} at ${i / 40f}: purple", c.blue > c.green * 1.1f && c.red > c.green * 1.1f && i < 20)
+            }
+            assertEquals(cool, heat(cool, p.amber, p.red, -1f))
+            assertEquals(p.red, heat(cool, p.amber, p.red, 2f))
+            if (skin == Skins.Rally || skin == Skins.Gt) assertTrue("a plain blend turns muddy", vivid(lerp(cool, p.amber, 0.5f)) < least)
+        }
     }
 
     @Test fun theSunIsWhereItShouldBe() {

@@ -15,18 +15,19 @@ import androidx.compose.ui.graphics.lerp
 import com.apexdash.core.Fmt
 import com.apexdash.core.motion.Glide
 import com.apexdash.core.motion.Sparks
+import com.apexdash.core.motion.patternStep
 import com.apexdash.core.motion.showSpin
 import com.apexdash.ui.components.GlowPen
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.dimmed
 import com.apexdash.ui.components.eachFrame
 import com.apexdash.ui.components.lightLevel
-import com.apexdash.ui.components.ramp
 import com.apexdash.ui.components.rememberMotion
 import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.Palette
+import com.apexdash.ui.theme.led
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -62,7 +63,7 @@ internal fun SpoolWidget(ctx: WidgetContext, modifier: Modifier) {
     }
     Tile(modifier, label = "SPOOL") {
         PictureGauge(Fmt.g(shown), "G", word, color, shape = 1f) {
-            eachFrame(frame) { scene.draw(this, p, skin.neon(p), skin.neon2(p), best.toFloat()) }
+            eachFrame(frame) { scene.draw(this, p, skin.neon2(p), best.toFloat()) }
         }
     }
 }
@@ -90,11 +91,11 @@ private class SpoolScene(start: Ride) {
         val want = max(spinFor(v, a), r.sweep * TOP_SPIN)
         spin += (want - spin) * (1f - exp(-dt * if (want > spin) 2.2f else 0.9f))
         if (want == 0f && spin < 0.05f) spin = 0f
-        angle = (angle + spin * dt) % TURN
+        angle = (angle + patternStep(spin, dt, 2 * TURN / BLADES)) % TURN // full blades and splitters alternate
         return spin > 0f || !accel.settled
     }
 
-    fun draw(scope: DrawScope, p: Palette, neon: Color, neon2: Color, best: Float) = with(scope) {
+    fun draw(scope: DrawScope, p: Palette, neon2: Color, best: Float) = with(scope) {
         val r = size.minDimension / 2
         val c = center
         val load = max(accel.value / FULL_G, sweep).coerceIn(0f, 1f)
@@ -141,7 +142,7 @@ private class SpoolScene(start: Ride) {
             val f = (i + 0.5f) / LEDS
             val on = f < load
             drawArc(
-                if (on) ramp(neon, neon2, p.red, f) else p.label, 135f + i * per + per * 0.14f, per * 0.72f, false, tl, box,
+                if (on) p.led(f) else p.label, 135f + i * per + per * 0.14f, per * 0.72f, false, tl, box,
                 alpha = if (on) 1f else 0.15f, style = Stroke(r * if (on) 0.075f else 0.05f, cap = StrokeCap.Butt),
             )
         }
@@ -217,7 +218,7 @@ private class BrakeScene(start: Ride, startHeat: Float) {
         heat.step(hot, dt, max(r.gSpan, 0.3f))
         sweep = r.sweep
         spin = max(showSpin(v, TOP_SPIN), r.sweep * TOP_SPIN)
-        angle = (angle + spin * dt) % TURN
+        angle = (angle + patternStep(spin, dt, TURN / ARMS)) % TURN
         val hard = b > SPARK_G && v > 3f
         sparks.step(dt, if (hard) 30f + 50f * (b - SPARK_G) else 0f, 1.4f + v * 0.06f)
         return spin > 0f || b > 0f || !heat.settled || sparks.any

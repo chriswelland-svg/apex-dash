@@ -24,6 +24,7 @@ import com.apexdash.ui.theme.LedShape
 import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
+import com.apexdash.ui.theme.led
 import com.apexdash.ui.theme.u
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -61,11 +62,7 @@ fun LedBar(level: Float, modifier: Modifier = Modifier, style: LedStyle = LedSty
         for (i in 0 until segments) {
             val pos = (i + 0.5f) / segments
             val (on, c) = when (style) {
-                LedStyle.RAMP -> (pos <= lit) to when {
-                    pos < 0.6f -> p.ledLow
-                    pos < 0.85f -> p.ledMid
-                    else -> p.ledHigh
-                }
+                LedStyle.RAMP -> (pos <= lit) to p.led(pos)
                 LedStyle.CENTER -> {
                     val half = segments / 2f
                     val dist = abs(i + 0.5f - half) / half

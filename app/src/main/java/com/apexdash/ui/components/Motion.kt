@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -19,6 +20,11 @@ import androidx.compose.ui.graphics.toArgb
 import com.apexdash.core.motion.FrameGate
 import com.apexdash.ui.theme.Palette
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 
 /** How many times a second the moving gauges redraw (fewer in the widget picker, which shows several at once). */
 val LocalMotionFps = staticCompositionLocalOf { 30 }
@@ -39,7 +45,7 @@ fun rememberMotion(step: (Float) -> Boolean): IntState {
         var moving = true
         while (true) {
             withFrameNanos { now ->
-                val dt = gate.tick(now)
+                val dt = gate.tick(now, moving)
                 if (dt > 0f) {
                     val was = moving
                     moving = latest(dt)
@@ -94,9 +100,29 @@ class GlowPen {
     }
 }
 
-/** From [a] through [b] to [c] as [t] runs from 0 to 1. */
-fun ramp(a: Color, b: Color, c: Color, t: Float): Color =
-    if (t <= 0.5f) lerp(a, b, (t * 2f).coerceIn(0f, 1f)) else lerp(b, c, (t * 2f - 1f).coerceIn(0f, 1f))
+/**
+ * Heats up from [cool] through [warm] to [hot] as [t] runs from 0 to 1. The first half goes round
+ * the colour wheel (blue, teal, green, gold), not straight across, where blue and amber meet in a
+ * muddy khaki.
+ */
+fun heat(cool: Color, warm: Color, hot: Color, t: Float): Color =
+    if (t <= 0.5f) roundTheWheel(cool, warm, t * 2f) else lerp(warm, hot, (t * 2f - 1f).coerceAtMost(1f))
+
+private fun roundTheWheel(from: Color, to: Color, t: Float): Color {
+    if (t <= 0f) return from
+    if (t >= 1f) return to
+    // In Oklab a colour's three parts are its lightness and its place on the wheel (x, y): the angle is
+    // the hue, and the distance from the middle how vivid it is. Hues run from red up through green to
+    // blue and on to purple, so straight from one angle to the other never goes by way of purple.
+    val a = from.convert(ColorSpaces.Oklab)
+    val b = to.convert(ColorSpaces.Oklab)
+    val turn = (2 * PI).toFloat()
+    val hueA = (atan2(a.blue, a.green) + turn) % turn
+    val hueB = (atan2(b.blue, b.green) + turn) % turn
+    val hue = hueA + (hueB - hueA) * t
+    val vivid = hypot(a.green, a.blue) * (1f - t) + hypot(b.green, b.blue) * t
+    return Color(a.red + (b.red - a.red) * t, vivid * cos(hue), vivid * sin(hue), 1f, ColorSpaces.Oklab).convert(ColorSpaces.Srgb)
+}
 
 /** How bright things with a colour of their own (hot metal, the sun) may be: full by day, held back after dark. */
 fun Palette.lightLevel(): Float = 0.45f + 0.55f * text.luminance().coerceIn(0f, 1f)

@@ -40,6 +40,7 @@ import com.apexdash.core.model.Zone
 import com.apexdash.core.motion.Glide
 import com.apexdash.core.motion.Spring
 import com.apexdash.core.motion.WireCar
+import com.apexdash.core.motion.patternStep
 import com.apexdash.core.motion.showSpin
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.GlowPen
@@ -49,7 +50,7 @@ import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.VSpace
 import com.apexdash.ui.components.dashStyle
 import com.apexdash.ui.components.eachFrame
-import com.apexdash.ui.components.ramp
+import com.apexdash.ui.components.heat
 import com.apexdash.ui.components.rememberMotion
 import com.apexdash.ui.theme.LocalDims
 import com.apexdash.ui.theme.LocalIgnition
@@ -124,7 +125,6 @@ internal fun ColumnScope.PictureGauge(
     shape: Float,
     picture: DrawScope.() -> Unit,
 ) {
-    val p = LocalPalette.current
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val d = LocalDims.current
         val wU = maxWidth.value / d.scale
@@ -234,7 +234,7 @@ private class WeightScene(start: Ride) {
         lat.step(r.lat, dt, r.gSpan)
         lon.step(r.lon, dt, r.gSpan)
         val v = speed.step(r.speed, dt, r.speedSpan)
-        wheel = (wheel + showSpin(v, 8f) * dt) % TURN
+        wheel = (wheel + patternStep(showSpin(v, 8f), dt, TURN / 4)) % TURN
         sway = (sway + 0.3f * min(1f, v / 5f) * dt) % TURN // the view drifts a little while you drive
         rock = r.sweep * sin(r.sweepPhase * 2 * TURN) // the start-up sweep rocks the car on its springs
         return v > 0f || !lat.settled || !lon.settled || r.sweep > 0f
@@ -248,7 +248,7 @@ private class WeightScene(start: Ride) {
         val n = WireCar.PATCH_POINTS
         for (i in 0 until 4) {
             val load = car.loads[i]
-            val hot = ramp(neon, p.amber, p.red, (load - 1f) / 0.75f)
+            val hot = heat(neon, p.amber, p.red, (load - 1f) / 0.75f)
             patch.rewind()
             for (k in 0 until n) {
                 val x = car.patches[(i * n + k) * 2]
@@ -353,7 +353,7 @@ private class LiquidScene(start: Ride) {
         val r = if (marked) min(size.width / 2 - 26 * u, size.height / 2 - 4 * u) else min(size.width, size.height) / 2 - 4 * u
         val c = center
         val g = hypot(lat.value, lon.value)
-        val liquid = if (g < 0.35f) neon else ramp(neon, p.amber, p.red, (g - 0.35f) / 0.7f)
+        val liquid = heat(neon, p.amber, p.red, (g - 0.35f) / 0.7f)
         val wave = ripple()
 
         drawCircle(lerp(p.tile, Color.Black, 0.45f), r, c)

@@ -562,6 +562,13 @@ class Skin(
     fun palette(night: Boolean) = if (night) this.night else day
 }
 
+/** The colour of an LED [along] the way up a strip, 0 to 1. */
+fun Palette.led(along: Float): Color = when {
+    along < 0.6f -> ledLow
+    along < 0.85f -> ledMid
+    else -> ledHigh
+}
+
 object Skins {
     val Motorsport = Skin(
         SkinId.MOTORSPORT, "MOTORSPORT", "Race-car dash",

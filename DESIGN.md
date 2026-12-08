@@ -84,10 +84,13 @@ can be renamed and reset to its starting layout).
   - *Cost:* `rememberMotion` redraws at most 30 times a second (12 in the picker), and only redraws:
     nothing is laid out or recomposed. Lines go to the graphics chip in batches from arrays that are
     kept (`GlowPen`). With the car parked and everything settled, a gauge stops redrawing.
+    If frames keep coming late for several seconds, it settles for half as many, so a slower head unit's
+    dash stays quick (`FrameGate`).
   - *Reading them:* NEON ROAD and WARP fill the whole panel, so a soft shade sits behind their text,
     sized to it, and the number reads even with the sun passing behind it.
   - *No strobing:* a repeating pattern that turns more than half its spacing between frames flickers
-    or runs backwards, so wheels level off below that (`showSpin`) and blur instead.
+    or runs backwards, so wheels level off below that (`showSpin`) and blur instead, and no slow frame
+    can carry one past it (`patternStep`).
   - *What's real:* LIQUID G's surface sits at atan(cornering G), as water in the car would, so the
     marks on its rim are a true scale. WEIGHT SHIFT moves 71% of a side's weight per G of cornering and
     42% of an axle's per G of braking, a typical saloon's proportions. NEON ROAD's bend comes from the
