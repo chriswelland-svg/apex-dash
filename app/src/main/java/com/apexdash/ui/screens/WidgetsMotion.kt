@@ -17,11 +17,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
@@ -61,8 +65,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 import kotlin.random.Random
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
 
 internal const val TURN = (2 * PI).toFloat()
 
@@ -205,6 +207,10 @@ private class WeightScene(start: Ride) {
     private var sway = 0f
     private var rock = 0f
 
+    init {
+        step(start, 0f)
+    }
+
     fun step(r: Ride, dt: Float): Boolean {
         lat.step(r.lat, dt, r.gSpan)
         lon.step(r.lon, dt, r.gSpan)
@@ -284,6 +290,7 @@ private class LiquidScene(start: Ride) {
     private var t = 2f
     private var full = 0f
     private val fill = Path()
+    private val glass = Path()
     private val pen = GlowPen()
     private val edge = FloatArray(COLUMNS * 4)
     private val bubbleX: FloatArray
@@ -295,6 +302,7 @@ private class LiquidScene(start: Ride) {
         bubbleX = FloatArray(BUBBLES) { random.nextFloat() * 1.6f - 0.8f }
         bubbleY = FloatArray(BUBBLES) { random.nextFloat() }
         bubbleR = FloatArray(BUBBLES) { 0.012f + random.nextFloat() * 0.024f }
+        step(start, 0f)
     }
 
     fun step(r: Ride, dt: Float): Boolean {
@@ -332,41 +340,37 @@ private class LiquidScene(start: Ride) {
         val wave = ripple()
 
         drawCircle(lerp(p.tile, Color.Black, 0.45f), r, c)
-        for (back in 1 downTo 0) {
-            fill.rewind()
-            for (i in 0..COLUMNS) {
-                val x = -1f + 2f * i / COLUMNS
-                val h = sqrt(max(0f, 1f - x * x))
-                val y = (surface(x, wave, back.toFloat()) - back * 0.06f).coerceIn(-h, h)
-                if (i == 0) fill.moveTo(c.x + x * r, c.y + y * r) else fill.lineTo(c.x + x * r, c.y + y * r)
+        glass.rewind()
+        glass.addOval(Rect(c, r))
+        clipPath(glass) {
+            for (back in 1 downTo 0) {
+                fill.rewind()
+                fill.moveTo(c.x - r, c.y + 3 * r)
+                for (i in 0..COLUMNS) {
+                    val x = -1f + 2f * i / COLUMNS
+                    fill.lineTo(c.x + x * r, c.y + (surface(x, wave, back.toFloat()) - back * 0.06f) * r)
+                }
+                fill.lineTo(c.x + r, c.y + 3 * r)
+                fill.close()
+                if (back == 1) drawPath(fill, lerp(liquid, p.tile, 0.6f))
+                else drawPath(fill, Brush.verticalGradient(listOf(liquid, lerp(liquid, p.tile, 0.72f)), c.y - r * 0.4f, c.y + r))
             }
-            for (i in COLUMNS downTo 0) {
-                val x = -1f + 2f * i / COLUMNS
-                fill.lineTo(c.x + x * r, c.y + sqrt(max(0f, 1f - x * x)) * r)
+            for (i in 0 until BUBBLES) {
+                val x = bubbleX[i]
+                val floor = sqrt(1f - x * x)
+                val top = surface(x, wave, 0f).coerceIn(-floor, floor)
+                if (floor - top > 0.12f) drawCircle(Color.White, bubbleR[i] * r, Offset(c.x + x * r, c.y + (top + bubbleY[i] * (floor - top)) * r), alpha = 0.26f)
             }
-            fill.close()
-            if (back == 1) drawPath(fill, lerp(liquid, p.tile, 0.6f))
-            else drawPath(fill, Brush.verticalGradient(listOf(liquid, lerp(liquid, p.tile, 0.72f)), c.y - r * 0.4f, c.y + r))
+            for (i in 0 until COLUMNS) {
+                val x1 = -1f + 2f * i / COLUMNS
+                val x2 = -1f + 2f * (i + 1) / COLUMNS
+                edge[i * 4] = c.x + x1 * r
+                edge[i * 4 + 1] = c.y + surface(x1, wave, 0f) * r
+                edge[i * 4 + 2] = c.x + x2 * r
+                edge[i * 4 + 3] = c.y + surface(x2, wave, 0f) * r
+            }
+            pen.lines(this, edge, edge.size, lerp(liquid, p.text, 0.5f), max(1.5f, r * 0.02f))
         }
-        for (i in 0 until BUBBLES) {
-            val x = bubbleX[i]
-            val floor = sqrt(1f - x * x)
-            val top = surface(x, wave, 0f).coerceIn(-floor, floor)
-            if (floor - top > 0.12f) drawCircle(Color.White, bubbleR[i] * r, Offset(c.x + x * r, c.y + (top + bubbleY[i] * (floor - top)) * r), alpha = 0.26f)
-        }
-        var n = 0
-        for (i in 0 until COLUMNS) {
-            val x1 = -1f + 2f * i / COLUMNS
-            val x2 = -1f + 2f * (i + 1) / COLUMNS
-            val y1 = surface(x1, wave, 0f)
-            val y2 = surface(x2, wave, 0f)
-            if (x1 * x1 + y1 * y1 > 1f || x2 * x2 + y2 * y2 > 1f) continue
-            edge[n++] = c.x + x1 * r
-            edge[n++] = c.y + y1 * r
-            edge[n++] = c.x + x2 * r
-            edge[n++] = c.y + y2 * r
-        }
-        pen.lines(this, edge, n, lerp(liquid, p.text, 0.5f), max(1.5f, r * 0.02f))
 
         // The glass: its rim, and a highlight where it catches the light.
         drawCircle(p.label, r + 1.5f * u, c, alpha = 0.16f, style = Stroke(7 * u))

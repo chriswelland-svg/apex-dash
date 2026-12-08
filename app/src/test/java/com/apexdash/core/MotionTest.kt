@@ -1,5 +1,8 @@
 package com.apexdash.core
 
+import com.apexdash.core.engine.GpsInfo
+import com.apexdash.core.engine.GpsStatus
+import com.apexdash.core.engine.TelemetryEngine
 import com.apexdash.core.motion.FrameGate
 import com.apexdash.core.motion.Glide
 import com.apexdash.core.motion.HeadingGlide
@@ -11,6 +14,7 @@ import com.apexdash.core.motion.TyreLoads
 import com.apexdash.core.motion.WireCar
 import com.apexdash.core.motion.showSpin
 import com.apexdash.core.physics.BrakeHeat
+import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.sun.Sun
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -21,10 +25,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.max
-import com.apexdash.core.engine.GpsInfo
-import com.apexdash.core.engine.GpsStatus
-import com.apexdash.core.engine.TelemetryEngine
-import com.apexdash.core.sim.DemoDrive
 
 /** What moves the 1.8 gauges: weight shift, liquid G, neon road, warp, spool and brake glow. */
 class MotionTest {

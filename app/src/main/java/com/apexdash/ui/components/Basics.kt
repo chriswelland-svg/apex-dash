@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -47,13 +48,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.zIndex
 import com.apexdash.ui.theme.LocalDims
 import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.TileStyle
 import com.apexdash.ui.theme.u
-import androidx.compose.ui.draw.drawBehind
 
 /** Text style in the current skin's typeface. [size] is in design units before the skin's size correction. */
 @Composable
@@ -297,7 +298,8 @@ fun Tile(
     val skin = LocalSkin.current
     Column(modifier.panel().then(if (scene != null) Modifier.drawBehind(scene) else Modifier).padding(horizontal = padH.u, vertical = padV.u)) {
         if (label != null || labelRight != null) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Above the content, so a gauge's glow can reach up behind the title.
+            Row(Modifier.fillMaxWidth().zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
                 if (label != null && skin.tileStyle == TileStyle.RALLY) {
                     SlantMark(p.accent)
                     HSpace(8f)

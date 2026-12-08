@@ -1,74 +1,75 @@
 package com.apexdash.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
-import androidx.compose.runtime.Composable
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import com.apexdash.core.UnitSystem
+import com.apexdash.core.analysis.DriveSummary
+import com.apexdash.core.analysis.GSpot
+import com.apexdash.core.analysis.Records
+import com.apexdash.core.aplog.ApChannel
+import com.apexdash.core.aplog.ApImport
+import com.apexdash.core.aplog.ApLog
+import com.apexdash.core.aplog.ApOverlay
 import com.apexdash.core.engine.DashState
 import com.apexdash.core.engine.GpsInfo
 import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.engine.ReplayModel
 import com.apexdash.core.engine.TelemetryEngine
+import com.apexdash.core.gforce.GStats
 import com.apexdash.core.model.SessionMeta
 import com.apexdash.core.physics.GpsDynamics
 import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.storage.Sample
+import com.apexdash.core.sun.Sun
 import com.apexdash.core.temp.DeviceTemp
 import com.apexdash.core.temp.DeviceTempState
 import com.apexdash.core.temp.TempSource
 import com.apexdash.data.AppSettings
+import com.apexdash.data.CustomLayouts
+import com.apexdash.data.CustomProfile
+import com.apexdash.data.DriveProfiles
 import com.apexdash.data.LedMode
 import com.apexdash.data.PerfBook
+import com.apexdash.data.PlacedWidget
+import com.apexdash.data.WidgetCategory
+import com.apexdash.data.WidgetType
 import com.apexdash.service.Banner
+import com.apexdash.ui.screens.CustomProfilePage
 import com.apexdash.ui.screens.DashScaffold
-import com.apexdash.core.aplog.ApChannel
-import com.apexdash.core.aplog.ApImport
-import com.apexdash.core.aplog.ApLog
-import com.apexdash.core.aplog.ApOverlay
 import com.apexdash.ui.screens.DriveScreen
 import com.apexdash.ui.screens.DrivingScreen
+import com.apexdash.ui.screens.EditRail
 import com.apexdash.ui.screens.GScreen
 import com.apexdash.ui.screens.LogScreen
+import com.apexdash.ui.screens.Odometer
+import com.apexdash.ui.screens.ProfileFlash
+import com.apexdash.ui.screens.ProfileMenu
+import com.apexdash.ui.screens.ReplayView
 import com.apexdash.ui.screens.SessionDetailContent
 import com.apexdash.ui.screens.SetupActions
 import com.apexdash.ui.screens.SetupScreen
 import com.apexdash.ui.screens.Tab
 import com.apexdash.ui.screens.TimersScreen
 import com.apexdash.ui.screens.TrackScreen
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.CompositionLocalProvider
-import com.apexdash.core.analysis.DriveSummary
-import com.apexdash.core.analysis.Records
-import com.apexdash.core.analysis.GSpot
-import com.apexdash.core.gforce.GStats
-import androidx.compose.foundation.layout.ColumnScope
-import com.apexdash.data.CustomLayouts
-import com.apexdash.data.CustomProfile
-import com.apexdash.data.PlacedWidget
-import com.apexdash.data.WidgetCategory
-import com.apexdash.data.WidgetType
-import com.apexdash.data.DriveProfiles
-import com.apexdash.ui.screens.CustomProfilePage
-import com.apexdash.ui.screens.EditRail
 import com.apexdash.ui.screens.WidgetContext
-import com.apexdash.ui.screens.Odometer
 import com.apexdash.ui.screens.WidgetLibrary
-import com.apexdash.ui.screens.ProfileFlash
-import com.apexdash.ui.screens.ProfileMenu
-import com.apexdash.ui.screens.ReplayView
 import com.apexdash.ui.screens.compareLap
 import com.apexdash.ui.theme.ApexTheme
 import com.apexdash.ui.theme.Ignition
 import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.Skin
-import com.apexdash.ui.theme.SweepOverlay
 import com.apexdash.ui.theme.Skins
+import com.apexdash.ui.theme.SweepOverlay
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
-import com.apexdash.core.sun.Sun
+import java.util.TimeZone
 
 /** Renders every screen with data produced by the real engine driving the simulated circuit. */
 class ScreenshotTest {
@@ -344,6 +345,7 @@ class ScreenshotTest {
     )
 
     private val motionBig = page("MOTION BIG", at(WidgetType.WEIGHT_SHIFT, 0, 0, 7, 6), at(WidgetType.LIQUID_G, 7, 0, 5, 6))
+    private val motionWide = page("MOTION WIDE", at(WidgetType.WARP, 0, 0, 12, 3), at(WidgetType.SPOOL, 0, 3, 6, 3), at(WidgetType.BRAKE_GLOW, 6, 3, 6, 3))
     private val roadBig = page("NEON ROAD", at(WidgetType.NEON_ROAD, 0, 0, 12, 6))
 
     /** The state moved to [minutes] before sunset (after it, if negative), facing [off] degrees to the side of the sun. */
@@ -352,18 +354,26 @@ class ScreenshotTest {
         s.copy(utcMs = t, headingDeg = Sun.azimuthDeg(t, s.lat!!, s.lon!!) + off)
     }
 
+    /** With the clock on the circuit's own time (it's in Utah), or the sun would set at 11 pm. */
+    private fun onUtahTime(shot: () -> Unit) {
+        val was = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Denver"))
+        try { shot() } finally { TimeZone.setDefault(was) }
+    }
+
     @Test fun motionRightCorner() = pageShot(Skins.Motorsport, motionPage, seconds = rightCorner)
     @Test fun motionLeftCornerRetro() = pageShot(Skins.Retro, motionPage, seconds = leftCorner)
-    @Test fun motionBrakingEndurance() = pageShot(Skins.Endurance, motionPage, seconds = hardBraking, tweak = atSunset(35, -14.0))
+    @Test fun motionBrakingEndurance() = onUtahTime { pageShot(Skins.Endurance, motionPage, seconds = hardBraking, tweak = atSunset(35, -14.0)) }
     @Test fun motionLaunchGt() = pageShot(Skins.Gt, motionPage, seconds = launch)
-    @Test fun motionNightRally() = pageShot(Skins.Rally, motionPage, night = true, tweak = atSunset(-90, 0.0))
+    @Test fun motionNightRally() = onUtahTime { pageShot(Skins.Rally, motionPage, night = true, tweak = atSunset(-90, 0.0)) }
     /** Before setting off: everything at rest. */
     @Test fun motionParked() = pageShot(Skins.Motorsport, motionPage, seconds = 3.0)
     @Test fun motionIgnition() = pageShot(Skins.Endurance, motionPage, seconds = 3.0, ignition = Ignition(0.9f, 0.36f))
     @Test fun motionSmallest() = pageShot(Skins.Motorsport, motionSmall, seconds = rightCorner)
     @Test fun motionSmallestGt() = pageShot(Skins.Gt, motionSmall, seconds = hardBraking)
     @Test fun motionBig() = pageShot(Skins.Endurance, motionBig, seconds = leftCorner)
-    @Test fun neonRoadBig() = pageShot(Skins.Gt, roadBig, seconds = leftCorner, tweak = atSunset(8, 12.0))
+    @Test fun motionWideRally() = pageShot(Skins.Rally, motionWide, seconds = launch)
+    @Test fun neonRoadBig() = onUtahTime { pageShot(Skins.Gt, roadBig, seconds = leftCorner, tweak = atSunset(8, 12.0)) }
 
     /** Wide, short panels, where a number could fill the height: the lines under it must stay whole. */
     private val widePage = page(

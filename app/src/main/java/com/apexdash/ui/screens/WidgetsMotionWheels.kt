@@ -41,8 +41,8 @@ private fun polar(c: Offset, r: Float, angle: Float) = Offset(c.x + r * cos(angl
 
 /**
  * A turbo's compressor wheel that spins up and glows as you accelerate, inside an LED ring of
- * acceleration G with a mark at this drive's best. It follows the car's acceleration: Apex has no
- * boost reading.
+ * acceleration G with a mark at this drive's best, which it spells out when you're off the power.
+ * It follows the car's acceleration: Apex has no boost reading.
  */
 @Composable
 internal fun SpoolWidget(ctx: WidgetContext, modifier: Modifier) {
@@ -54,11 +54,15 @@ internal fun SpoolWidget(ctx: WidgetContext, modifier: Modifier) {
     val frame = rememberMotion { dt -> scene.step(ride, dt) }
     val accel = max(0.0, if (ctx.hold) g.holdLon else g.lon)
     val shown = max(accel, LocalIgnition.current.level * SpoolScene.FULL_G.toDouble())
-    val best = g.peak.accel.toFloat()
-    val (word, color) = if (accel > 0.05) "ACCEL" to p.green else doing(ctx.state)
+    val best = g.peak.accel
+    val (word, color) = when {
+        accel > 0.05 -> "ACCEL" to p.green
+        best > 0.05 -> "BEST ${Fmt.g(best)}" to p.label
+        else -> "READY" to p.label
+    }
     Tile(modifier, label = "SPOOL") {
         PictureGauge(Fmt.g(shown), "G", word, color, shape = 1f) {
-            eachFrame(frame) { scene.draw(this, p, skin.neon(p), skin.neon2(p), best) }
+            eachFrame(frame) { scene.draw(this, p, skin.neon(p), skin.neon2(p), best.toFloat()) }
         }
     }
 }
@@ -70,6 +74,10 @@ private class SpoolScene(start: Ride) {
     private var angle = 0.3f
     private var sweep = 0f
     private val blade = Path()
+
+    init {
+        step(start, 0f)
+    }
 
     /** Radians a second. It tops out where the blades would start to flicker, and blurs instead. */
     private fun spinFor(v: Float, a: Float) = min(TOP_SPIN, showSpin(v, 2.4f) + TOP_SPIN * (a / FULL_G).coerceIn(0f, 1f))
@@ -249,7 +257,7 @@ private class BrakeScene(start: Ride, startHeat: Float) {
             holes[n++] = c.x + hr * cos(a + smear) + 0.01f
             holes[n++] = c.y + hr * sin(a + smear)
         }
-        pen.lines(this, holes, n, Color.Black, r * 0.056f, 0.6f, glow = false)
+        pen.lines(this, holes, n, Color.Black, r * 0.056f, 0.6f, glow = false, apart = true)
 
         // The hub and its wheel bolts.
         drawCircle(HUB.dimmed(light), r * 0.375f, c)

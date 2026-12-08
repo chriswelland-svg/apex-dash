@@ -60,13 +60,26 @@ fun rememberMotion(step: (Float) -> Boolean): IntState {
 class GlowPen {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
-    /** The first [count] numbers of [pts], four to a line: x1, y1, x2, y2. */
-    fun lines(scope: DrawScope, pts: FloatArray, count: Int, color: Color, width: Float, alpha: Float = 1f, glow: Boolean = true) {
+    /**
+     * The first [count] numbers of [pts], four to a line: x1, y1, x2, y2. Lines that stand [apart]
+     * get rounded ends. Lines that join up, as in an outline or a curve cut into short pieces, get
+     * square ones wherever they're see-through, or they'd overlap into beads at every joint.
+     * (Square ends are also much less work for the graphics chip.)
+     */
+    fun lines(
+        scope: DrawScope,
+        pts: FloatArray,
+        count: Int,
+        color: Color,
+        width: Float,
+        alpha: Float = 1f,
+        glow: Boolean = true,
+        apart: Boolean = false,
+    ) {
         if (count < 4 || alpha <= 0.004f) return
         val canvas = scope.drawContext.canvas.nativeCanvas
         if (glow) {
-            // Square ends on the halo, or they'd overlap into beads at every joint.
-            paint.strokeCap = Paint.Cap.BUTT
+            paint.strokeCap = if (apart) Paint.Cap.ROUND else Paint.Cap.BUTT
             paint.color = color.copy(alpha = 0.1f * alpha).toArgb()
             paint.strokeWidth = width * 5f
             canvas.drawLines(pts, 0, count, paint)
@@ -74,7 +87,7 @@ class GlowPen {
             paint.strokeWidth = width * 2.4f
             canvas.drawLines(pts, 0, count, paint)
         }
-        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeCap = if (apart || alpha >= 1f) Paint.Cap.ROUND else Paint.Cap.BUTT
         paint.color = color.copy(alpha = alpha).toArgb()
         paint.strokeWidth = width
         canvas.drawLines(pts, 0, count, paint)

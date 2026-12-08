@@ -66,7 +66,7 @@ can be renamed and reset to its starting layout).
 - **Resizing:** the selected widget has an orange grip in its bottom-right corner. The widget
   redraws at each new size as you pull. A neighbour in the way stops it at the nearest size that
   fits.
-- **Widgets:** 46 (45 in 1.6, TEMPERATURE in 1.7), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
+- **Widgets:** 52 (45 in 1.6, TEMPERATURE in 1.7, six moving gauges in 1.8), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
   They're made from the built-in screens' own tiles so a custom page matches them exactly. Number
   widgets size their digits to the slot (as tall as it allows, with any line under them kept whole,
   unless they'd run out of width, and sized for their widest value so they don't jump). Richer tiles (pedal meters, steering, G graph,
@@ -76,6 +76,25 @@ can be renamed and reset to its starting layout).
   keeping room under the hub for a readout, and their numbers thin out (every one, every other,
   every fourth, then none) rather than overlap. Lists (laps, bests, rolling times) show as many
   rows as fit at a readable size.
+- **Moving gauges** (1.8: WEIGHT SHIFT, LIQUID G, NEON ROAD, WARP, SPOOL, BRAKE GLOW) are the only
+  things on the dash that animate all the time. Each is one big number with a picture you can read
+  from the corner of your eye, and all the motion comes from the car's.
+  - *Between readings:* GPS gives one reading a second, so values glide to each new one in a straight
+    line over about that long (`Glide`) rather than jumping or easing to a stop every second.
+  - *Cost:* `rememberMotion` redraws at most 30 times a second (12 in the picker), and only redraws:
+    nothing is laid out or recomposed. Lines go to the graphics chip in batches from arrays that are
+    kept (`GlowPen`). With the car parked and everything settled, a gauge stops redrawing.
+  - *Reading them:* NEON ROAD and WARP fill the whole panel, so a soft shade sits behind their text,
+    sized to it, and the number reads even with the sun passing behind it.
+  - *No strobing:* a repeating pattern that turns more than half its spacing between frames flickers
+    or runs backwards, so wheels level off below that (`showSpin`) and blur instead.
+  - *What's real:* LIQUID G's surface sits at atan(cornering G), as water in the car would, so the
+    marks on its rim are a true scale. WEIGHT SHIFT moves 71% of a side's weight per G of cornering and
+    42% of an axle's per G of braking, a typical saloon's proportions. NEON ROAD's bend comes from the
+    corner's radius (G over speed squared), and the sun from its real bearing and height.
+  - *What's for show:* SPOOL is driven by acceleration. BRAKE GLOW adds up the energy your braking
+    scrubs off and cools it in the airflow (`BrakeHeat`), but exaggerated: one hard stop from 60 mph
+    glows orange.
 - **Temperature** (TEMPERATURE) uses only the head unit's own sensors, so Apex stays offline.
   In order: Android's ambient temperature sensor (the cabin air; listed by a few head units, and
   dropped if it sends nothing for 10 s), then the best readable thermal zone in
@@ -211,6 +230,7 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
                                 |  RollingTimer  -> 30-70, 40-60, 50-70, 60-100 mph pulls
                                 |  GStats        -> peak hold, grip shape, corners, braking, trace
                                 |  ClimbTracker  -> climb rate, road gradient
+                                |  BrakeHeat     -> how hot the brakes look (estimated)
                                 |  TripComputer  -> distance, times, peaks
                                 v
         EngineHost (Android): drive start/stop, storage, tracks, pop-ups, night mode
@@ -245,7 +265,7 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
 
 ```
 app/src/main/java/com/apexdash/
-  core/        pure Kotlin, unit-tested: geo, model, physics, gforce, laps, perf, trip, sun, storage, sim, engine, aplog,
+  core/        pure Kotlin, unit-tested: geo, model, physics, motion, gforce, laps, perf, trip, sun, storage, sim, engine, aplog,
                analysis (corners, lap compare, records), voice (callout wording)
   data/        settings, sessions, tracks, drag results, export
   sensors/     GPS, accelerometer, demo source
