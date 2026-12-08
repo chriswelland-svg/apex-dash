@@ -23,10 +23,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -132,14 +134,17 @@ internal fun ColumnScope.PictureGauge(
         val rowH = (hU * 0.24f).coerceIn(38f, 96f)
         val beside = min((wU - sideW - 8f) / shape, hU)
         val above = min(wU / shape, hU - rowH - 4f)
+        val words = remember(word) { word.split(' ') }
+        val wordEm = widestEm(listOf(word))
+        val partEm = widestEm(words)
         if (beside >= above) {
             Canvas(Modifier.align(Alignment.CenterEnd).width((wU - sideW - 8f).u).fillMaxHeight(), picture)
-            val wordSize = min((sideW * 0.2f).coerceIn(14f, 24f), sideW / (word.length * 0.64f))
+            val wordSize = min((sideW * 0.2f).coerceIn(14f, 24f), sideW / wordEm)
             val size = box.capNumber(fitNumber("0.00", unit, sideW, hU * 0.5f), hU, 6f + box.line(wordSize))
             Column(Modifier.align(Alignment.BottomStart)) {
                 Reading(value, unit, size)
                 VSpace(6f)
-                DText(word, wordSize, color = wordColor, weight = FontWeight.Bold, tracking = 0.06f)
+                DText(word, wordSize, color = wordColor, weight = FontWeight.Bold, tracking = WORD_TRACKING)
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -147,14 +152,29 @@ internal fun ColumnScope.PictureGauge(
                 VSpace(4f)
                 Row(Modifier.fillMaxWidth().height(rowH.u), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Reading(value, unit, box.capNumber(fitNumber("0.00", unit, wU * 0.58f, rowH), rowH, 0f))
-                    DText(
-                        word, min((rowH * 0.36f).coerceIn(13f, 26f), wU * 0.4f / (word.length * 0.64f)),
-                        color = wordColor, weight = FontWeight.Bold, tracking = 0.06f,
-                    )
+                    // Two words go one above the other where on one line they'd be too small to read.
+                    val most = (rowH * 0.36f).coerceIn(13f, 26f)
+                    val oneLine = min(most, wU * 0.4f / wordEm)
+                    val stack = words.size > 1 && oneLine < 15f
+                    val wordSize = if (stack) min(min(most, rowH / box.line(2f)), wU * 0.4f / partEm) else oneLine
+                    Column(horizontalAlignment = Alignment.End) {
+                        for (line in if (stack) words else listOf(word)) DText(line, wordSize, color = wordColor, weight = FontWeight.Bold, tracking = WORD_TRACKING)
+                    }
                 }
             }
         }
     }
+}
+
+private const val WORD_TRACKING = 0.06f
+
+/** How wide the widest of [words] comes out in the skin's typeface, for a size of 1. */
+@Composable
+private fun widestEm(words: List<String>): Float {
+    val measurer = rememberTextMeasurer()
+    val style = dashStyle(100f, Color.White, FontWeight.Bold, WORD_TRACKING)
+    val px = with(LocalDensity.current) { 100.u.toPx() }
+    return remember(words, style, px) { words.maxOf { measurer.measure(it, style).size.width } / px }
 }
 
 @Composable
@@ -199,7 +219,6 @@ private class WeightScene(start: Ride) {
     private val car = WireCar()
     private val pen = GlowPen()
     private val patch = Path()
-    private val outline = FloatArray(WireCar.PATCH_POINTS * 4)
     private val lat = Glide(start.lat)
     private val lon = Glide(start.lon)
     private val speed = Glide(start.speed)
@@ -234,16 +253,14 @@ private class WeightScene(start: Ride) {
             for (k in 0 until n) {
                 val x = car.patches[(i * n + k) * 2]
                 val y = car.patches[(i * n + k) * 2 + 1]
-                val j = (i * n + (k + 1) % n) * 2
                 if (k == 0) patch.moveTo(x, y) else patch.lineTo(x, y)
-                outline[k * 4] = x
-                outline[k * 4 + 1] = y
-                outline[k * 4 + 2] = car.patches[j]
-                outline[k * 4 + 3] = car.patches[j + 1]
             }
             patch.close()
             drawPath(patch, hot, alpha = (0.1f + 0.2f * load).coerceIn(0.05f, 0.5f))
-            pen.lines(this, outline, outline.size, hot, line * 1.2f, (0.2f + 0.45f * load).coerceIn(0.2f, 1f))
+            val edge = (0.2f + 0.45f * load).coerceIn(0.2f, 1f)
+            drawPath(patch, hot, 0.1f * edge, Stroke(line * 6f, join = StrokeJoin.Round))
+            drawPath(patch, hot, 0.22f * edge, Stroke(line * 2.9f, join = StrokeJoin.Round))
+            drawPath(patch, hot, edge, Stroke(line * 1.2f, join = StrokeJoin.Round))
         }
         pen.lines(this, car.wheels, car.wheels.size, lerp(p.text, p.tile, 0.35f), line * 0.9f, 0.8f, glow = false)
         pen.lines(this, car.body, car.body.size, neon, line)

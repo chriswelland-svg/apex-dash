@@ -136,7 +136,7 @@ class WireCar {
 
     companion object {
         const val WHEEL_SIDES = 16
-        const val PATCH_POINTS = 24
+        const val PATCH_POINTS = 32
 
         /** How far anything drawn gets from the middle, in metres at [scale], whatever the G (checked by a test). */
         const val REACH_X = 2.6f

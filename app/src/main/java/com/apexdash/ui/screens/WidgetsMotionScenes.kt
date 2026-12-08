@@ -65,10 +65,20 @@ import kotlin.random.Random
  */
 private fun DrawScope.shade(color: Color, right: Float, bottom: Float) {
     val c = Offset(right / 2, bottom / 2)
+    val reach = right * 1.2f
     scale(1f, bottom / right, c) {
-        drawCircle(Brush.radialGradient(0.55f to color.copy(alpha = 0.88f), 1f to color.copy(alpha = 0f), center = c, radius = right), right, c)
+        drawCircle(
+            Brush.radialGradient(
+                0.42f to color.copy(alpha = 0.88f), 0.6f to color.copy(alpha = 0.62f), 0.8f to color.copy(alpha = 0.2f), 1f to color.copy(alpha = 0f),
+                center = c, radius = reach,
+            ),
+            reach, c,
+        )
     }
 }
+
+/** The panel's own colour, [down] the way from its top (0) to its bottom (1). */
+private fun Palette.tileAt(down: Float): Color = lerp(tileTop, tile, down)
 
 // ----------------------------------------------------------------------------------- neon road
 
@@ -227,14 +237,16 @@ private class RoadScene(start: Ride, startHeading: Float?) {
                 if (z < 0.8f) continue
                 drawLine(mesh, Offset(left, y(z)), Offset(left + wide, y(z)), (h * 0.012f / z + 0.6f).coerceAtMost(3.5f), alpha = (1.5f / z + 0.1f).coerceAtMost(1f) * 0.75f)
             }
-            val lanes = ceil(9f * w / (1.6f * h)).toInt().coerceIn(6, MAX_LANES)
+            val lane = h * 0.37f
+            val lanes = ceil(9.5f * w / (1.6f * h)).toInt().coerceIn(6, MAX_LANES)
             for (k in 0 until GRID.size - 1) {
                 val a = GRID[k]
                 val b = GRID[k + 1]
                 n = 0
                 for (j in -lanes..lanes) {
-                    val xa = x(a) + j * h * 0.39f / a
-                    val xb = x(b) + j * h * 0.39f / b
+                    if (abs(j) <= 1) continue // the road and its edges
+                    val xa = x(a) + j * lane / a
+                    val xb = x(b) + j * lane / b
                     if (max(xa, xb) < left || min(xa, xb) > left + wide) continue
                     grid[n++] = xa
                     grid[n++] = y(a)
@@ -246,10 +258,9 @@ private class RoadScene(start: Ride, startHeading: Float?) {
             }
 
             // The road itself, its glowing edges (thinner as they go off) and the dashes down the middle.
-            val half = h * 0.35f
             path.rewind()
-            for (k in ROAD.indices) if (k == 0) path.moveTo(x(ROAD[k]) - half / ROAD[k], y(ROAD[k])) else path.lineTo(x(ROAD[k]) - half / ROAD[k], y(ROAD[k]))
-            for (k in ROAD.indices.reversed()) path.lineTo(x(ROAD[k]) + half / ROAD[k], y(ROAD[k]))
+            for (k in ROAD.indices) if (k == 0) path.moveTo(x(ROAD[k]) - lane / ROAD[k], y(ROAD[k])) else path.lineTo(x(ROAD[k]) - lane / ROAD[k], y(ROAD[k]))
+            for (k in ROAD.indices.reversed()) path.lineTo(x(ROAD[k]) + lane / ROAD[k], y(ROAD[k]))
             path.close()
             drawPath(path, lerp(p.tile, Color.Black, 0.62f), alpha = 0.95f)
             for (k in 0 until ROAD.size - 1) {
@@ -257,9 +268,9 @@ private class RoadScene(start: Ride, startHeading: Float?) {
                 val b = ROAD[k + 1]
                 n = 0
                 for (side in -1..1 step 2) {
-                    edges[n++] = x(a) + side * half / a
+                    edges[n++] = x(a) + side * lane / a
                     edges[n++] = y(a)
-                    edges[n++] = x(b) + side * half / b
+                    edges[n++] = x(b) + side * lane / b
                     edges[n++] = y(b)
                 }
                 pen.lines(this, edges, n, neon, max(1.3f, h * 0.0155f * THIN[k]), (1.3f - a / 22f).coerceIn(0.35f, 1f))
@@ -317,7 +328,7 @@ internal fun WarpWidget(ctx: WidgetContext, modifier: Modifier) {
     val unit = 1.u
     Tile(modifier, label = "WARP", scene = {
         eachFrame(frame) { scene.draw(this, p, skin.neon(p), skin.neon2(p)) }
-        shade(p.tile, 88 * unit.toPx(), 38 * unit.toPx())
+        shade(p.tileAt(0.05f), 88 * unit.toPx(), 38 * unit.toPx())
     }) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val d = LocalDims.current
@@ -342,11 +353,11 @@ private class WarpScene(start: Ride) {
     private var sweep = 0f
     private val pen = GlowPen()
 
-    /** Streaks sorted into a few batches by how near they are and whether they're the bright kind. */
-    private val batch = Array(BANDS * 2) { FloatArray(STREAKS * 4) }
-
-    /** The leading half of each, which is brighter and thicker. */
-    private val heads = Array(BANDS * 2) { FloatArray(STREAKS * 4) }
+    /**
+     * Streaks sorted into a few batches by how near they are and whether they're the bright kind.
+     * Each is drawn [TAPER] times over, shorter, thicker and brighter every time, so it tapers away behind.
+     */
+    private val batch = Array(BANDS * 2 * TAPER) { FloatArray(STREAKS * 4) }
     private val used = IntArray(BANDS * 2)
 
     init {
@@ -382,39 +393,39 @@ private class WarpScene(start: Ride) {
             if (abs(dx * r1) > size.width * 0.75f || abs(dy * r1) > h * 0.75f) continue
             val k = min(BANDS - 1, ((1f - z) * BANDS).toInt()) * 2 + if (field.radius[i] > 0.9f) 1 else 0
             val n = used[k]
-            val whole = batch[k]
-            val head = heads[k]
-            whole[n] = cx + dx * r1
-            whole[n + 1] = cy + dy * r1
-            whole[n + 2] = cx + dx * r2 + 0.01f
-            whole[n + 3] = cy + dy * r2
-            head[n] = (whole[n] + whole[n + 2]) / 2
-            head[n + 1] = (whole[n + 1] + whole[n + 3]) / 2
-            head[n + 2] = whole[n + 2]
-            head[n + 3] = whole[n + 3]
+            for (t in 0 until TAPER) {
+                val from = r1 + (r2 - r1) * t / TAPER
+                val b = batch[k * TAPER + t]
+                b[n] = cx + dx * from
+                b[n + 1] = cy + dy * from
+                b[n + 2] = cx + dx * r2 + 0.01f
+                b[n + 3] = cy + dy * r2
+            }
             used[k] = n + 4
         }
         val power = (lon.value * 1.6f).coerceIn(0f, 1f)
         val braking = (-lon.value * 1.4f).coerceIn(0f, 1f)
-        for (k in batch.indices) {
+        for (k in used.indices) {
             val near = (k / 2 + 0.5f) / BANDS
             val base = lerp(neon, p.text, if (k % 2 == 1) 0.7f else 0.12f)
             val color = lerp(lerp(base, neon2, power * 0.8f), p.red, braking)
             val width = h * (0.004f + 0.012f * near)
             val alpha = 0.12f + 0.88f * near
-            val close = near > 0.6f
-            pen.lines(this, batch[k], used[k], color, width * 0.55f, alpha * 0.6f, glow = false)
-            if (close) pen.lines(this, heads[k], used[k], color, width * 2.8f, alpha * 0.2f, glow = false, apart = true)
-            pen.lines(this, heads[k], used[k], color, width, alpha, glow = false, apart = close)
+            for (t in 0 until TAPER) {
+                val part = (t + 1f) / TAPER
+                pen.lines(this, batch[k * TAPER + t], used[k], color, width * (0.2f + 0.8f * part), alpha * part, glow = false, apart = t == TAPER - 1 && near > 0.4f)
+            }
         }
         // Keep the middle clear for the number.
         val clear = Offset(size.width / 2, h * 0.56f)
         val reach = min(h * 0.46f, size.width * 0.36f)
-        drawCircle(Brush.radialGradient(0.3f to p.tile.copy(alpha = 0.94f), 1f to p.tile.copy(alpha = 0f), center = clear, radius = reach), reach, clear)
+        val back = p.tileAt(0.56f)
+        drawCircle(Brush.radialGradient(0.3f to back.copy(alpha = 0.94f), 1f to back.copy(alpha = 0f), center = clear, radius = reach), reach, clear)
     }
 
     private companion object {
         const val STREAKS = 150
         const val BANDS = 5
+        const val TAPER = 4
     }
 }
