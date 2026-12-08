@@ -57,17 +57,19 @@ internal fun DragTimerWidget(ctx: WidgetContext, modifier: Modifier) {
             val wU = maxWidth.value / d.scale
             val hU = maxHeight.value / d.scale
             val subSize = (hU * 0.13f).coerceIn(14f, 22f)
+            val box = lineBox()
             when (perf.phase) {
                 PerfTimer.Phase.ARMED -> Column {
-                    DText("ARMED", fitWord("ARMED", wU, hU - subSize - 10f), color = p.green, weight = FontWeight.ExtraBold, tracking = 0.04f)
+                    DText("ARMED", box.capWord(fitWord("ARMED", wU, hU - subSize - 10f), hU, 8f + box.line(subSize)), color = p.green, weight = FontWeight.ExtraBold, tracking = 0.04f)
                     VSpace(8f)
                     DText("Launch when ready", subSize, color = p.textDim, weight = FontWeight.Medium)
                 }
                 PerfTimer.Phase.RUNNING -> {
                     val now by ctx.clock.collectAsStateWithLifecycle()
                     val start = perf.runStartMs
+                    val size = box.capNumber(fitNumber("88.88", "S", wU, hU - subSize - 10f), hU, 8f + box.bottomLine(subSize))
                     Column {
-                        Numeric(if (start != null) Fmt.seconds((now - start).coerceAtLeast(0)) else "0.00", fitNumber("88.88", "S", wU, hU - subSize - 10f), color = p.accent)
+                        Numeric(if (start != null) Fmt.seconds((now - start).coerceAtLeast(0)) else "0.00", size, color = p.accent)
                         VSpace(8f)
                         DText("${Fmt.shortDistance(perf.runDistanceM, ctx.units)} ${Fmt.shortDistanceUnit(ctx.units)}", subSize, color = p.textDim, weight = FontWeight.SemiBold)
                     }
@@ -84,7 +86,8 @@ internal fun DragTimerWidget(ctx: WidgetContext, modifier: Modifier) {
                     } else {
                         val isBest = book.best[last.kind] == last
                         val unit = perfUnit(last.kind, ctx.units)
-                        val size = fitNumber("88.88", unit, wU, hU - 2 * subSize - 20f)
+                        val line = subSize * 0.9f
+                        val size = box.capNumber(fitNumber("88.88", unit, wU, hU - 2 * subSize - 20f), hU, box.line(line) + 12f + box.bottomLine(line))
                         Column {
                             Label("LAST · ${perfName(last.kind)}", size = subSize * 0.9f, color = if (isBest) p.purple else p.label)
                             VSpace(6f)

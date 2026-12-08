@@ -68,8 +68,8 @@ can be renamed and reset to its starting layout).
   fits.
 - **Widgets:** 46 (45 in 1.6, TEMPERATURE in 1.7), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
   They're made from the built-in screens' own tiles so a custom page matches them exactly. Number
-  widgets size their digits to the slot (as tall as it allows unless they'd run out of width,
-  sized for their widest value so they don't jump). Richer tiles (pedal meters, steering, G graph,
+  widgets size their digits to the slot (as tall as it allows, with any line under them kept whole,
+  unless they'd run out of width, and sized for their widest value so they don't jump). Richer tiles (pedal meters, steering, G graph,
   heading, max G, sectors) scale as a whole from their natural size. The G ball takes the largest
   circle that fits, and adds rings and the point cloud when big. Round dials (G needle, analog
   speedo, speed arc, grip ring, compass rose) take the largest circle their box allows while
