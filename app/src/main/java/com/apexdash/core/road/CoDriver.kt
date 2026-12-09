@@ -86,9 +86,22 @@ class CoDriver {
         calls.clear()
     }
 
+    /** Times something went wrong reading the road, so it started this drive's afresh rather than take the dash down. Should stay 0. */
+    var faults = 0
+        private set
+
     /** [fix] with its speed and heading filled in. */
     fun onFix(fix: Fix) {
         if (!on) return
+        try {
+            follow(fix)
+        } catch (e: RuntimeException) {
+            faults++
+            reset()
+        }
+    }
+
+    private fun follow(fix: Fix) {
         val speed = fix.speedMps ?: 0.0
         val heading = fix.bearingDeg
         // Stopped or crawling there's no telling which way it faces: keep what it had.
@@ -124,17 +137,21 @@ class CoDriver {
         return RoadAhead(locks, fix.elapsedMs, car, speed, bends, road)
     }
 
-    /** Each bend once, a few seconds before it, unless you're already going slowly enough not to care. */
+    /**
+     * Each bend once, a few seconds before it, if at the speed you're doing it would take some G. One that wouldn't
+     * is looked at again on every fix until it's too close to be worth a word, so pulling away towards a bend still
+     * gets it called, and a gentle bend never hides a sharp one just after it.
+     */
     private fun call(bends: List<Bend>, car: Double, speed: Double) {
-        val i = bends.indexOfFirst { it.startM > car && it.startM > calledM + 1 }
+        val window = speed * LATE_S..maxOf(speed * CALL_S, MIN_CALL_M)
+        val i = bends.indexOfFirst { it.startM > calledM + 1 && it.startM - car in window && matters(it, speed) }
         if (i < 0) return
         val next = bends[i]
-        if (next.startM - car > maxOf(speed * CALL_S, MIN_CALL_M)) return
         val told = ArrayList<Bend>(2)
         told += next
         bends.getOrNull(i + 1)?.let { if (it.startM - next.endM < INTO_M && matters(it, speed)) told += it }
         calledM = told.last().startM
-        if (matters(next, speed)) calls += told
+        calls += told
     }
 
     private fun matters(b: Bend, speed: Double) = speed * speed / b.radiusM > CALL_G * STANDARD_G
@@ -149,6 +166,9 @@ class CoDriver {
 
         const val CALL_S = 6.0
         const val MIN_CALL_M = 45.0
+
+        /** Any nearer than this and it's too late to be worth saying. */
+        const val LATE_S = 2.0
         const val INTO_M = 40.0
 
         /** At the speed you're doing now, the bend would need more than this: worth a mention. */

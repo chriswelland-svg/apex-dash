@@ -43,9 +43,26 @@ class TiltTracker(mark: LevelMark? = null) {
     private var lastMs = 0L
     private var stillSince: Long? = null
 
-    /** Everything felt since this stop settled, for its vote on what level is. */
+    /** Everything felt since this stop settled, for its vote on what level is... */
     private val stop = DoubleArray(3)
     private var stopN = 0
+
+    /**
+     * ...apart from the last moments, kept back here: GPS takes a second or so to see the car move off, so they
+     * may hold the pull-away, which would tip every stop's vote the same way.
+     */
+    private val recent = ArrayDeque<Chunk>()
+
+    /**
+     * Driven somewhere since the last vote. Parked with GPS wandering, one spot mustn't vote again and again;
+     * and where a drive starts (home, most days) has no say, only the stops you drive to.
+     */
+    private var drove = false
+
+    private class Chunk(val fromMs: Long) {
+        val sum = DoubleArray(3)
+        var n = 0
+    }
 
     /** Everything felt since the fix that started this second. */
     private val felt = DoubleArray(3)
@@ -61,6 +78,8 @@ class TiltTracker(mark: LevelMark? = null) {
         stillSince = null
         stopN = 0
         stop.fill(0.0)
+        recent.clear()
+        drove = false
         startSecond(null, 0.0, null)
     }
 
@@ -82,21 +101,32 @@ class TiltTracker(mark: LevelMark? = null) {
         restN++
         feltN++
         if (!stationary) {
-            if (stopN >= MIN_STOP_SAMPLES) vote(unit(stop))
+            if (drove && stopN >= MIN_STOP_SAMPLES) {
+                vote(unit(stop))
+                drove = false
+            }
             stillSince = null
             stopN = 0
             stop.fill(0.0)
+            recent.clear()
             return
         }
         val since = stillSince ?: s.elapsedMs.also { stillSince = it }
         if (s.elapsedMs - since < SETTLE_MS) return
-        for (i in 0..2) stop[i] += a[i]
-        stopN++
+        val chunk = recent.lastOrNull()?.takeIf { s.elapsedMs - it.fromMs < CHUNK_MS } ?: Chunk(s.elapsedMs).also { recent.addLast(it) }
+        for (i in 0..2) chunk.sum[i] += a[i]
+        chunk.n++
+        while (s.elapsedMs - recent.first().fromMs > HOLD_BACK_MS + CHUNK_MS) {
+            val old = recent.removeFirst()
+            for (i in 0..2) stop[i] += old.sum[i]
+            stopN += old.n
+        }
         if (mark == null && stopN >= MIN_STOP_SAMPLES) mark = LevelMark(unit(stop).toList())
         show(rest, 0.0, 0.0, forward, 1.0)
     }
 
     fun onFix(tMs: Long, speedMps: Double, headingDeg: Double?, forward: DoubleArray?) {
+        if (speedMps > DROVE_MPS) drove = true
         val from = fromMs
         if (from == null || tMs - from > MAX_GAP_MS) {
             startSecond(tMs, speedMps, headingDeg)
@@ -116,8 +146,15 @@ class TiltTracker(mark: LevelMark? = null) {
 
     /** Parked on the flat: what it reads now is level. False if the car isn't still. */
     fun setLevel(): Boolean {
-        if (stopN < MIN_STOP_SAMPLES / 2) return false
-        mark = LevelMark(unit(stop).toList(), byHand = true)
+        // Parked, the last moments are as still as the rest.
+        val sum = stop.copyOf()
+        var n = stopN
+        for (c in recent) {
+            for (i in 0..2) sum[i] += c.sum[i]
+            n += c.n
+        }
+        if (n < MIN_STOP_SAMPLES / 2) return false
+        mark = LevelMark(unit(sum).toList(), byHand = true)
         return true
     }
 
@@ -159,6 +196,9 @@ class TiltTracker(mark: LevelMark? = null) {
         const val REST_TAU_S = 0.4
         const val MOVING_TAU_S = 1.3
         const val SETTLE_MS = 1_200L
+        const val HOLD_BACK_MS = 1_500L
+        const val CHUNK_MS = 100L
+        const val DROVE_MPS = 3.0
         const val MIN_STOP_SAMPLES = 50
         const val MOST_STOPS = 40
         const val MOVED_DEG = 13.0

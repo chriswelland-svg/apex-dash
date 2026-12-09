@@ -273,7 +273,8 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
   that follows (`RoadMemory`, `roads.bin`, about 11 bytes a point).
   - *Learning* (`RoadLearner`): a drive is followed along the roads already known, and only new stretches are added, so a
     commute is stored once. Leaving a known road marks a fork. A wander to the side that comes back (another lane, GPS bouncing
-    off a canyon wall) is thrown away. Each direction is its own road.
+    off a canyon wall) is thrown away. Each direction is its own road, and turning round starts a new one: joined on, the way back
+    would be a hairpin that isn't there the next time you drive on past.
   - *Finding the car* (`RoadTracker`): two fixes in a row have to agree with a remembered road (within 14 m and 22 deg), so a
     crossing or a road alongside doesn't count. Then it follows that road.
   - *Bends* (`BendFinder`): the heading is read every 5 m, smoothed over 10 m either way, and its rate of change is the curve. A
@@ -281,13 +282,18 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
     straightens a kink but not a hairpin. The steps (20, 40, 70, 115, 190, 350 m) are evenly spaced in comfortable speed.
   - *Checked* on 40 made-up mountain roads with 400 bends, learned on one drive and called on another with a few metres of GPS
     error each time: none missed or called the wrong way, 4% one grade out.
-  - It stops at a fork, and says nothing about speed.
+  - *Calling*: about 6 s ahead, if at the speed you're doing the bend would take more than 0.14 G. One that wouldn't is looked at again
+    on every fix until it's 2 s off, so speeding up towards a bend still gets it called, and a gentle bend can't hide a sharp one after it.
+  - It stops at a fork. Just past one, the ways out start close together, so it shows nothing further until a fix fits one closely
+    (within 10 m and 15 deg) or the car is 45 m on. It says nothing about speed.
 - **Held G**: for each length of time, the highest G the car never dropped below for that long. Best-ever comes from saved drives.
   Those from before 1.9 are worked out from their recorded points, once a second, so they can flatter a little next to a motion sensor.
 - **Water cup**: two damped springs (the same as LIQUID G's) driven by the G. A steady lean counts for 55% and the swing on top in
   full, so it's sudden changes that spill. It starts to at half a G and holds a little more as it empties.
 - **Tilt**: at rest the sensor reads gravity. On the move it reads the car's acceleration too, so GPS's version of that is taken off, a second
-  at a time. Level is the average of the places you stop, or wherever you last tapped SET LEVEL.
+  at a time. Level is the average of the places you stop, or wherever you last tapped SET LEVEL. GPS takes a second or so to see the car
+  move off, so the last 1.5 s of each stop are left out (they may hold the pull-away), and so is where a drive starts. The motion
+  sensor's own sense of up, for G-force, holds back the same way: a hard launch taken for gravity would tip it 20 degrees.
 - **Turbo timer**: power per kilogram from acceleration, gradient, drag and rolling resistance. Anything over 25 W/kg heats the turbo,
   and it cools with a 60 s time constant. Flat out it asks for 90 s.
 - **Gears** (`GearFit`): in gear, engine speed over road speed is a constant for each gear, so a log bunches up around one value per gear.

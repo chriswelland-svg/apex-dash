@@ -1,8 +1,10 @@
 package com.apexdash.core.road
 
+import com.apexdash.core.geo.angleDiffDeg
 import com.apexdash.core.geo.haversineM
 import com.apexdash.core.model.Fix
 import com.apexdash.core.road.RoadMemory.Companion.NONE
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -50,7 +52,7 @@ class RoadLearner(private val road: RoadMemory) {
         if (prev != null) {
             val gone = haversineM(prev.lat, prev.lon, fix.lat, fix.lon)
             if (gone < SPACING_M) return
-            if (gone > MAX_GAP_M) breakOff()
+            if (gone > MAX_GAP_M) breakOff() else if (turnedRound(prev.bearingDeg, heading)) loseRoad()
             travelled += gone
         }
         last = fix
@@ -61,13 +63,23 @@ class RoadLearner(private val road: RoadMemory) {
 
     /** The end of a drive, or a gap with no telling what was in it. */
     fun breakOff() {
+        loseRoad()
+        last = null
+    }
+
+    /**
+     * Whatever comes next doesn't follow on from the road so far. After turning round, the way back is a road
+     * of its own: joined on, it would be a hairpin that isn't there the next time you drive on past.
+     */
+    private fun loseRoad() {
         at = NONE
         tail = NONE
         leftAt = NONE
         familiar = 0
         unsure.clear()
-        last = null
     }
+
+    private fun turnedRound(from: Double?, to: Double) = from != null && abs(angleDiffDeg(from, to)) > TURNED_ROUND_DEG
 
     private fun step(s: Spot) {
         if (at == NONE) addTo(s) else keepTo(s)
@@ -79,6 +91,12 @@ class RoadLearner(private val road: RoadMemory) {
         if (on != null) {
             at = on.id
             unsure.clear()
+            return
+        }
+        if (turnedRound(road.headingDeg(at).toDouble(), s.heading)) {
+            // Turned round on it, even slowly enough to see it happen: going back isn't a fork in it.
+            loseRoad()
+            addTo(s)
             return
         }
         val other = road.find(s.latE7, s.lonE7, s.heading, MAX_CROSS_M, MAX_TURN, settled)
@@ -190,6 +208,9 @@ class RoadLearner(private val road: RoadMemory) {
         private const val SURE = 3
 
         private const val MAX_GAP_M = 160.0
+
+        /** Facing this far from the way it was going a point ago (or from the road it was on), the car has turned round. */
+        private const val TURNED_ROUND_DEG = 100.0
         private const val REACH_M = 220.0
         private const val FRESH_M = 250.0
 

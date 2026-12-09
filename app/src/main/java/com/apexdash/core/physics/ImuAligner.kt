@@ -39,6 +39,9 @@ class ImuAligner(calibration: ImuCalibration? = null) {
     private var gCount = 0
     private var stillSinceMs: Long? = null
 
+    /** Gravity readings waiting to be used: GPS takes a second or so to see the car pull away, so the newest may hold the launch. */
+    private val pendingUp = ArrayDeque<Pair<Long, DoubleArray>>()
+
     // Forward-axis learning: sum of (gpsLonAccel * horizontalImuAccel)
     private val corr = DoubleArray(3)
     private var corrSamples = 0
@@ -88,31 +91,25 @@ class ImuAligner(calibration: ImuCalibration? = null) {
             }
         }
 
-        // 1. Gravity (up) while the car is still for > 1.5 s
+        // 1. Gravity (up) while the car is still for > 1.5 s. Each reading waits HOLD_BACK_MS before it's used, and
+        //    goes unused if the car was moving off by then: a hard launch would tip "up" by 20 degrees or more.
         if (stationary) {
             val since = stillSinceMs ?: s.elapsedMs.also { stillSinceMs = it }
             if (s.elapsedMs - since > 1500) {
                 for (i in 0..2) gSum[i] += a[i]
                 gCount++
                 if (gCount >= 50) {
-                    val newUp = normalized(gSum)
-                    val oldUp = up
-                    up = newUp
-                    // If the unit was re-mounted (up moved > ~10 deg), forget the forward axis.
-                    if (oldUp != null && dot(oldUp, newUp) < 0.985) {
-                        fwd = null
-                        corr.fill(0.0)
-                        corrSamples = 0
-                    }
+                    pendingUp.addLast(s.elapsedMs to normalized(gSum))
                     gSum.fill(0.0)
                     gCount = 0
-                    if (state == ImuState.LEVELING) state = if (fwd == null) ImuState.LEARNING else ImuState.READY
                 }
+                while (pendingUp.isNotEmpty() && s.elapsedMs - pendingUp.first().first > HOLD_BACK_MS) level(pendingUp.removeFirst().second)
             }
         } else {
             stillSinceMs = null
             gSum.fill(0.0)
             gCount = 0
+            pendingUp.clear()
         }
 
         val u = up ?: return null
@@ -172,7 +169,20 @@ class ImuAligner(calibration: ImuCalibration? = null) {
         }
     }
 
+    private fun level(newUp: DoubleArray) {
+        val oldUp = up
+        up = newUp
+        // If the unit was re-mounted (up moved > ~10 deg), forget the forward axis.
+        if (oldUp != null && dot(oldUp, newUp) < 0.985) {
+            fwd = null
+            corr.fill(0.0)
+            corrSamples = 0
+        }
+        if (state == ImuState.LEVELING) state = if (fwd == null) ImuState.LEARNING else ImuState.READY
+    }
+
     fun forget() {
+        pendingUp.clear()
         up = null
         fwd = null
         corr.fill(0.0)
@@ -185,6 +195,7 @@ class ImuAligner(calibration: ImuCalibration? = null) {
     private companion object {
         const val OUTPUT_TAU_S = 0.12
         const val BIAS_TAU_S = 8.0
+        const val HOLD_BACK_MS = 1_500L
 
         fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
         fun norm(a: DoubleArray) = sqrt(dot(a, a))

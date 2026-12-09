@@ -3,6 +3,7 @@ package com.apexdash.data
 import com.apexdash.core.model.SessionMeta
 import com.apexdash.core.road.RoadLearner
 import com.apexdash.core.road.RoadMemory
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,9 +21,14 @@ import java.io.IOException
  * from the drives that are left. Nothing happens until [start], so it costs nothing while no page has the co-driver.
  */
 class RoadStore(private val file: File, private val sessions: SessionStore) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val learned = LinkedHashSet<String>()
     private val _roads = MutableStateFlow<RoadMemory?>(null)
+
+    /** Should anything still go wrong in here, the co-driver carries on with what it has (or from nothing) and the app with it. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> if (_roads.value == null) _roads.value = RoadMemory() })
+    private val learned = LinkedHashSet<String>()
+
+    /** Drives that tripped the learner up: left out, so one can't stop the rest loading. */
+    private val broken = HashSet<String>()
 
     /** Null until the saved drives have been read. Never changes once published: a new one replaces it. */
     val roads: StateFlow<RoadMemory?> = _roads
@@ -47,7 +53,7 @@ class RoadStore(private val file: File, private val sessions: SessionStore) {
     }
 
     private fun update(memory: RoadMemory?, list: List<SessionMeta>): RoadMemory {
-        val drives = list.filter { !it.inProgress && !it.demo }
+        val drives = list.filter { !it.inProgress && !it.demo && it.id !in broken }
         val ids = drives.mapTo(HashSet()) { it.id }
         var roads = memory
         if (roads == null || learned.any { it !in ids }) {
@@ -63,8 +69,14 @@ class RoadStore(private val file: File, private val sessions: SessionStore) {
                 } catch (e: Exception) {
                     emptyList()
                 }
-                val learner = RoadLearner(roads)
-                samples.forEach { learner.onFix(it.fix) }
+                try {
+                    val learner = RoadLearner(roads)
+                    samples.forEach { learner.onFix(it.fix) }
+                } catch (e: RuntimeException) {
+                    // Half learned, the memory can't be trusted: start again from the other drives.
+                    broken += d.id
+                    return update(null, list)
+                }
                 learned += d.id
             }
         }

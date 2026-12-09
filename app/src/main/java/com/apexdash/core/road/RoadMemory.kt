@@ -235,7 +235,10 @@ class RoadMemory {
                 m.next[i] = if (flags and NEXT_RUNS_ON != 0) i + 1 else input.readInt()
                 m.prev[i] = if (flags and PREV_RUNS_ON != 0) i - 1 else input.readInt()
                 m.fork[i] = flags and FORK != 0
-                if (m.next[i] !in NONE until n || m.prev[i] !in NONE until n) throw IOException("Broken link")
+                // Each point is added after the one it follows, so a link back to a later one means the file is broken.
+                if (m.next[i] !in NONE until n || m.prev[i] !in NONE until i) throw IOException("Broken link")
+                // One that leads to itself is cut, so nothing can go round it forever.
+                if (m.next[i] == i) m.next[i] = NONE
                 m.file(i)
             }
             for (i in 0 until n) if (m.prev[i] != NONE) m.lengthM += m.gapM(m.prev[i], i)

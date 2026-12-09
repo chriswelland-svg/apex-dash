@@ -20,6 +20,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.Random
 import kotlin.math.PI
 import kotlin.math.abs
@@ -73,11 +75,13 @@ class RoadTest {
     private val origin = LocalProjection(40.6, -111.6)
     private var clock = 0L
 
-    /** Someone driving [road] at up to [top] m/s, slowing for its bends, seen by a GPS that wanders a few metres. */
-    private fun drive(road: MadeUpRoad, top: Double = 22.0, hz: Double = 1.0, seed: Long = 1, noise: Double = 1.0, shiftM: Double = 0.0): List<Pair<Fix, Double>> {
+    /** Someone driving [road] at up to [top] m/s (or [cap] at each metre), slowing for its bends, seen by a GPS that wanders a few metres. */
+    private fun drive(
+        road: MadeUpRoad, top: Double = 22.0, hz: Double = 1.0, seed: Long = 1, noise: Double = 1.0, shiftM: Double = 0.0, cap: (Double) -> Double = { top },
+    ): List<Pair<Fix, Double>> {
         val r = Random(seed)
         val n = road.length
-        val v = DoubleArray(n) { min(top, sqrt(3.4 / abs(road.k[it]).coerceAtLeast(1e-5))) }
+        val v = DoubleArray(n) { min(min(top, cap(it.toDouble())), sqrt(3.4 / abs(road.k[it]).coerceAtLeast(1e-5))) }
         for (i in n - 2 downTo 0) v[i] = min(v[i], sqrt(v[i + 1] * v[i + 1] + 2 * 2.5))
         for (i in 1 until n) v[i] = min(v[i], sqrt(v[i - 1] * v[i - 1] + 2 * 2.0))
         val out = ArrayList<Pair<Fix, Double>>()
@@ -206,6 +210,16 @@ class RoadTest {
                 }
                 assertTrue(after > 0)
             }
+            // Going straight on, nothing from the turn it isn't taking: not as it nears the junction, nor as it crosses it.
+            for (seed in 40L until 52L) {
+                val c = coDriver(m)
+                for ((fix, s) in drive(straightOn, seed = seed)) {
+                    c.onFix(fix)
+                    assertTrue("called the turn it didn't take, at $s m", c.drainCalls().flatten().all { it.right })
+                    val a = c.info!!.ahead
+                    if (a != null && s < 1250) assertEquals("showed the turn it didn't take, at $s m", 0, a.bends.size)
+                }
+            }
         }
         assertEquals(900, toJunction.length)
     }
@@ -297,6 +311,65 @@ class RoadTest {
         assertEquals(3, bend.grade)
         val opens = heard(coDriver(memoryOf(drive(tightens.back(), seed = 3))), drive(tightens.back(), seed = 4), 300.0, 100.0)!!.first
         assertEquals(BendShape.OPENS, opens.shape)
+    }
+
+    /** A gentle bend you'd hardly notice, then a hairpin just after it: the hairpin still gets called. */
+    @Test fun aGentleBendDoesntHideASharpOne() {
+        val road = MadeUpRoad().straight(600).bend(250.0, 25.0, true).straight(15).bend(12.0, 170.0, false).straight(400)
+        val c = coDriver(memoryOf(drive(road, top = 15.0, seed = 1)))
+        val called = ArrayList<Bend>()
+        for ((fix, _) in drive(road, top = 15.0, seed = 2)) {
+            c.onFix(fix)
+            called += c.drainCalls().flatten()
+        }
+        assertTrue("called ${called.map { (if (it.right) "R" else "L") + it.grade }}", called.any { !it.right && it.hairpin })
+    }
+
+    /** Crawling out of a junction, a bend just ahead doesn't matter; pulling away towards it, it does. */
+    @Test fun callsABendYouSpeedUpFor() {
+        val road = MadeUpRoad().straight(600).bend(40.0, 80.0, false).straight(400)
+        val c = coDriver(memoryOf(drive(road, seed = 1)))
+        val called = ArrayList<Bend>()
+        for ((fix, _) in drive(road, seed = 2, cap = { s -> if (s < 559) 6.0 else 99.0 })) {
+            c.onFix(fix)
+            called += c.drainCalls().flatten()
+        }
+        assertEquals(listOf(false), called.map { it.right })
+    }
+
+    /** Out to a viewpoint, round in three points, back the same way. Another day, driving on past it, there's no hairpin there. */
+    @Test fun turningRoundIsntAHairpin() {
+        val out = MadeUpRoad().straight(700).bend(100.0, 60.0, true).straight(500)
+        val m = RoadMemory()
+        RoadLearner(m).also { l -> (drive(out, seed = 1) + drive(out.back(), seed = 2)).forEach { l.onFix(it.first) } }
+        val further = MadeUpRoad().straight(700).bend(100.0, 60.0, true).straight(1300)
+        val c = coDriver(m)
+        val called = ArrayList<Bend>()
+        for ((fix, s) in drive(further, seed = 3)) {
+            c.onFix(fix)
+            called += c.drainCalls().flatten()
+            val a = c.info!!.ahead
+            if (a != null && s > 900) assertEquals("a bend that isn't there, at $s m", 0, a.bends.count { it.startM > a.carM })
+        }
+        assertEquals(listOf(true), called.map { it.right })
+    }
+
+    /** A file where a point leads to itself, or back to one made after it, can't send anything round forever. */
+    @Test fun mendsOrRefusesBrokenLinks() {
+        val m = RoadMemory()
+        var last = RoadMemory.NONE
+        repeat(3) {
+            val id = m.add(406_000_000 + it * 900, -1_116_000_000, 0f, last)
+            if (last != RoadMemory.NONE) m.setNext(last, id)
+            last = id
+        }
+        val bytes = ByteArrayOutputStream().also { m.write(DataOutputStream(it)) }.toByteArray()
+        // The last point's link on is written in full, at the very end: make it lead to itself.
+        val loop = bytes.copyOf().also { ByteBuffer.wrap(it).putInt(it.size - 4, 2) }
+        assertEquals(RoadMemory.NONE, RoadMemory.read(DataInputStream(ByteArrayInputStream(loop))).next(2))
+        // The first point's link back follows its flags, position and heading: point it at the last.
+        val backwards = bytes.copyOf().also { ByteBuffer.wrap(it).putInt(4 + 11, 2) }
+        assertTrue(runCatching { RoadMemory.read(DataInputStream(ByteArrayInputStream(backwards))) }.exceptionOrNull() is IOException)
     }
 
     @Test fun savesAndLoads() {
@@ -410,7 +483,8 @@ class RoadTest {
                     assertTrue(learner.settled <= m.size)
                 }
             }
-            for (i in 0 until m.size) assertTrue("seed $seed: point $i links outside the memory", m.next(i) in -1 until m.size && m.prev(i) in -1 until i + 1)
+            assertEquals("seed $seed: the co-driver tripped up", 0, c.faults)
+            for (i in 0 until m.size) assertTrue("seed $seed: point $i links outside the memory", m.next(i) in -1 until m.size && m.next(i) != i && m.prev(i) in -1 until i)
             assertTrue(m.lengthM >= 0)
             val bytes = ByteArrayOutputStream().also { m.write(DataOutputStream(it)) }.toByteArray()
             assertEquals(m.size, RoadMemory.read(DataInputStream(ByteArrayInputStream(bytes))).size)

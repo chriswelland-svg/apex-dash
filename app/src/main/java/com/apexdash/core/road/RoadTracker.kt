@@ -2,6 +2,7 @@ package com.apexdash.core.road
 
 import com.apexdash.core.geo.angleDiffDeg
 import com.apexdash.core.road.RoadMemory.Companion.NONE
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
@@ -23,6 +24,15 @@ class RoadTracker(private val road: RoadMemory) {
     /** The points just passed, oldest first, with their distances: the road behind, for a bend you're already in. */
     private val passed = ArrayDeque<Pair<Int, Double>>()
 
+    /**
+     * Just past a fork, the first points of each way out of it lie close together, and the car can be followed onto
+     * the wrong one for a moment. Until a fix fits a point closely, or the car is well clear of the fork (at [forkM]),
+     * nothing beyond where it is gets shown. A way out of a fork starts where the car stopped fitting the road it
+     * left ([RoadLearner] needs it 26 degrees or 16 metres off), so a car still on that road won't fit it this closely.
+     */
+    private var sure = true
+    private var forkM = 0.0
+
     /** Goes up each time it finds its place afresh; distances only compare within one of these. */
     var lock = 0
         private set
@@ -37,6 +47,7 @@ class RoadTracker(private val road: RoadMemory) {
         at = NONE
         agreed = 0
         passed.clear()
+        sure = true
     }
 
     /** [before]: see [RoadMemory.find]. */
@@ -47,6 +58,7 @@ class RoadTracker(private val road: RoadMemory) {
             val on = road.follow(at, la, lo, headingDeg, 40.0 + 2.2 * movedM, KEEP_CROSS_M, KEEP_TURN)
             if (on != null) {
                 advance(on)
+                if (!sure && (carM - forkM > CLEAR_OF_FORK_M || abs(on.crossM) < SURE_CROSS_M && abs(angleDiffDeg(road.headingDeg(on.id).toDouble(), headingDeg)) < SURE_TURN)) sure = true
                 agreed++
                 return
             }
@@ -68,10 +80,17 @@ class RoadTracker(private val road: RoadMemory) {
             passed.addFirst(p to m)
             id = p
         }
+        val fork = passed.lastOrNull { (p, d) -> road.isFork(p) && carM - d < CLEAR_OF_FORK_M }
+        sure = fork == null
+        forkM = fork?.second ?: 0.0
     }
 
     private fun advance(to: Place) {
         while (at != to.id) {
+            if (road.isFork(at)) {
+                sure = false
+                forkM = atM
+            }
             passed.addLast(at to atM)
             val n = road.next(at)
             atM += road.gapM(at, n)
@@ -97,9 +116,11 @@ class RoadTracker(private val road: RoadMemory) {
         m += atM
         var id = at
         var d = atM
-        var toFork = false
-        while (d - carM < lookM && ids.size < RoadMemory.MAX_STEPS) {
-            if (road.isFork(id) && d - carM > PAST_FORK_M) {
+        var toFork = !sure
+        while (!toFork && d - carM < lookM && ids.size < RoadMemory.MAX_STEPS) {
+            // Even with the car at the fork there's no telling which way it's going. Once it has been followed
+            // onto a point past it, the fork is behind and out of this walk.
+            if (road.isFork(id)) {
                 toFork = true
                 break
             }
@@ -149,10 +170,14 @@ class RoadTracker(private val road: RoadMemory) {
         const val FIND_TURN = 22.0
         const val KEEP_CROSS_M = 20.0
         const val KEEP_TURN = 42.0
-        const val BEHIND_M = 160.0
 
-        /** This far past a fork it's plain which way you went. */
-        const val PAST_FORK_M = 12.0
+        /** A fix this close to a point, heading this nearly its way, is surely on its road. */
+        const val SURE_CROSS_M = 10.0
+        const val SURE_TURN = 15.0
+
+        /** Followed this far past a fork, the car went that way: further along, its ways out are far apart. */
+        const val CLEAR_OF_FORK_M = 45.0
+        const val BEHIND_M = 160.0
         const val SMOOTH = 2
     }
 }

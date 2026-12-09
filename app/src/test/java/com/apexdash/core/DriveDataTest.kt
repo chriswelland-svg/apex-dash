@@ -16,6 +16,8 @@ import com.apexdash.core.perf.LaunchSensor
 import com.apexdash.core.perf.PerfTimer
 import com.apexdash.core.perf.StartLights
 import com.apexdash.core.physics.CoolDown
+import com.apexdash.core.physics.ImuAligner
+import com.apexdash.core.physics.ImuCalibration
 import com.apexdash.core.physics.TiltSource
 import com.apexdash.core.physics.TiltTracker
 import com.apexdash.core.physics.WaterCup
@@ -236,16 +238,65 @@ class DriveDataTest {
         val tilt = TiltTracker()
         val r = Random(8)
         var t = 0L
+        fun driveOn() {
+            tilt.onFix(t, 12.0, 0.0, m.forward)
+            repeat(100) { tilt.onImu(m.reading(t, 0.0, 0.0, 0.1, 0.0), false, m.forward); t += 20 }
+        }
         repeat(40) { // forty stops, each on a little slope of its own
+            driveOn()
             val pitch = r.nextGaussian() * 1.5
             val roll = r.nextGaussian() * 1.2
             repeat(200) { tilt.onImu(m.reading(t, pitch, roll, 0.0, 0.0), true, m.forward); t += 20 }
-            repeat(100) { tilt.onImu(m.reading(t, 0.0, 0.0, 0.1, 0.0), false, m.forward); t += 20 }
         }
+        driveOn()
         assertEquals(40, tilt.mark!!.stops)
         repeat(300) { tilt.onImu(m.reading(t, 9.0, -6.0, 0.0, 0.0), true, m.forward); t += 20 }
         assertEquals(9.0, tilt.pitchDeg!!, 1.0)
         assertEquals(-6.0, tilt.rollDeg!!, 1.0)
+    }
+
+    /** GPS takes a second to see the car move off, and parked it wanders: neither may tip what level is. */
+    @Test fun pullingAwayDoesntTipLevel() {
+        val m = Mounted()
+        val tilt = TiltTracker()
+        var t = 0L
+        fun drive(seconds: Int) = repeat(seconds) {
+            tilt.onFix(t, 12.0, 0.0, m.forward)
+            repeat(50) { tilt.onImu(m.reading(t, 0.0, 0.0, 0.0, 0.0), false, m.forward); t += 20 }
+        }
+        drive(5)
+        repeat(30) { // thirty sets of lights, all on the flat
+            repeat(250) { tilt.onImu(m.reading(t, 0.0, 0.0, 0.0, 0.0), true, m.forward); t += 20 }
+            repeat(50) { tilt.onImu(m.reading(t, 0.0, 0.0, 0.25, 0.0), true, m.forward); t += 20 } // pulling away, GPS not yet sure
+            drive(5)
+        }
+        assertEquals(30, tilt.mark!!.stops)
+        // Parked for ten minutes with GPS wandering now and then: one stop, one say.
+        repeat(10) {
+            repeat(3000) { tilt.onImu(m.reading(t, 0.0, 0.0, 0.0, 0.0), true, m.forward); t += 20 }
+            tilt.onFix(t, 0.6, null, m.forward)
+            repeat(5) { tilt.onImu(m.reading(t, 0.0, 0.0, 0.0, 0.0), false, m.forward); t += 20 }
+        }
+        assertEquals(31, tilt.mark!!.stops)
+        repeat(250) { tilt.onImu(m.reading(t, 0.0, 0.0, 0.0, 0.0), true, m.forward); t += 20 }
+        assertEquals(0.0, tilt.pitchDeg!!, 0.4)
+        assertEquals(0.0, tilt.rollDeg!!, 0.4)
+    }
+
+    /** A hard launch from the lights, before GPS has seen the car move: it mustn't be taken for which way is up. */
+    @Test fun aHardLaunchIsntTakenForUp() {
+        val m = Mounted()
+        val imu = ImuAligner(ImuCalibration(m.toUnit(0.0, 0.0, 1.0).toList(), m.forward.toList()))
+        var t = 0L
+        for (launch in 0 until 6) {
+            // Stops of different lengths, so the launch lands at every point of a reading.
+            repeat(250 + launch * 9) { imu.onSample(m.reading(t, 0.0, 0.0, 0.0, 0.0), true); t += 20 }
+            repeat(50) { imu.onSample(m.reading(t, 0.0, 0.0, 0.7, 0.0), true); t += 20 }
+            var lon = 0.0
+            repeat(100) { imu.onSample(m.reading(t, 0.0, 0.0, 0.7, 0.0), false)?.let { lon = it.lon }; t += 20 }
+            assertNotNull("lost which way is forwards after launch $launch", imu.forwardAxis)
+            assertEquals("launch $launch", 0.7, lon, 0.05)
+        }
     }
 
     @Test fun tellsAHillFromAcceleration() {
@@ -514,6 +565,7 @@ class DriveDataTest {
                 s.tilt?.let { assertTrue((it.pitchDeg ?: 0.0).isFinite() && abs(it.rollDeg ?: 0.0) <= 90) }
                 s.cool.coolAtMs?.let { assertTrue(it <= t + 91_000) }
             }
+            assertEquals("seed $seed: the co-driver tripped up", 0, e.coDriver.faults)
         }
     }
 
