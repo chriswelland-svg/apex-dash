@@ -26,8 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -58,8 +60,10 @@ import com.apexdash.ui.components.Numeric
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.VSpace
 import com.apexdash.ui.components.eachFrame
+import com.apexdash.ui.components.glowPath
 import com.apexdash.ui.components.rememberMotion
 import com.apexdash.ui.theme.LocalDims
+import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.Palette
@@ -227,17 +231,25 @@ private class PaceScene(start: RoadAhead?) {
     private val glide = RoadGlide()
     private var ahead: RoadAhead? = null
     private var viewM = DEFAULT_VIEW_M
-    private val pen = GlowPen()
+
+    /** The road from the car on, in metres across (right positive) and ahead, as it lies from the driver's seat. */
+    private val across = FloatArray(POINTS)
+    private val onward = FloatArray(POINTS)
+    private var count = 0
+    private var stepM = 1f
+
+    /** How far the picture is moved across, in metres, to keep the road in the middle of its half. */
+    private var shiftM = 0f
     private val band = Path()
-    private val x = FloatArray(POINTS)
-    private val y = FloatArray(POINTS)
-    private val lines = FloatArray(POINTS * 4)
+    private val piece = Path()
+    private val layer = Paint()
 
     val carM: Double get() = glide.carM
 
     init {
-        step(start, 0f)
         if (start != null) viewM = viewFor(start)
+        step(start, 0f)
+        shiftM = middleM()
     }
 
     /** Seven seconds of road, so there's more of it the faster you go. */
@@ -247,38 +259,63 @@ private class PaceScene(start: RoadAhead?) {
         ahead = a
         val want = if (a == null) DEFAULT_VIEW_M else viewFor(a)
         viewM += (want - viewM) * min(1f, dt * 1.5f)
-        return glide.step(a, dt) || abs(want - viewM) > 1f
+        val moving = glide.step(a, dt)
+        walk()
+        val shift = middleM()
+        shiftM += (shift - shiftM) * min(1f, dt * 1.8f)
+        return moving || abs(want - viewM) > 1f || abs(shift - shiftM) > 0.3f
+    }
+
+    /** Goes up the road from the car, turning as it turns. */
+    private fun walk() {
+        val a = ahead
+        stepM = viewM * 1.12f / (POINTS - 1)
+        count = 0
+        var x = 0f
+        var y = 0f
+        val facing = a?.road?.headingAt(glide.carM) ?: 0f
+        for (i in 0 until POINTS) {
+            val m = glide.carM + i * stepM
+            if (a != null && m > a.road.endM) break
+            across[count] = x
+            onward[count] = y
+            count++
+            val turn = if (a == null) 0f else a.road.headingAt(m + stepM / 2) - facing
+            x += sin(turn) * stepM
+            y += cos(turn) * stepM
+        }
+    }
+
+    /** What to move the picture by so the road in view is centred: left for a right-hand bend. */
+    private fun middleM(): Float {
+        var left = 0f
+        var right = 0f
+        for (i in 0 until count) {
+            left = min(left, across[i])
+            right = max(right, across[i])
+        }
+        return -(left + right) / 2
     }
 
     fun draw(scope: DrawScope, p: Palette, u: Float) = with(scope) {
         val w = size.width
         val h = size.height
-        val carX = w * (TEXT_SHARE + (1 - TEXT_SHARE) * 0.5f)
+        val edge = w * TEXT_SHARE
+        val half = (w - edge) / 2
         val carY = h * 0.84f
         val scale = (carY - 16 * u) / viewM
         val wide = (scale * 8f).coerceIn(11 * u, 26 * u)
+        val carX = edge + half + (shiftM * scale).coerceIn(-(half - wide - 8 * u).coerceAtLeast(0f), (half - wide - 8 * u).coerceAtLeast(0f))
         val a = ahead
-        val step = viewM * 1.12f / (POINTS - 1)
-        // Walk up the road from the car, turning as it turns.
-        var n = 0
-        var px = carX
-        var py = carY
-        val facing = a?.road?.headingAt(glide.carM) ?: 0f
-        val end = a?.road?.endM ?: Double.MAX_VALUE
-        for (i in 0 until POINTS) {
-            val m = glide.carM + i * step
-            if (a != null && m > end) break
-            x[n] = px
-            y[n] = py
-            n++
-            val turn = if (a == null) 0f else a.road.headingAt(m + step / 2) - facing
-            px += sin(turn) * step * scale
-            py -= cos(turn) * step * scale
-        }
+        val n = count
         if (n < 2) return@with
+        fun x(i: Int) = carX + across[i] * scale
+        fun y(i: Int) = carY - onward[i] * scale
+        // On a layer of its own, so it can fade away at the top and behind the words whatever the panel looks like there.
+        drawContext.canvas.saveLayer(Rect(edge * 0.5f, 0f, w, h), layer)
         band.rewind()
         band.moveTo(carX, h + wide)
-        for (i in 0 until n) band.lineTo(x[i], y[i])
+        for (i in 0 until n) band.lineTo(x(i), y(i))
         // The tarmac, between its edges, fading out where the view (or the memory) ends.
         val kerb = lerp(p.tile, p.label, if (a == null) 0.18f else 0.34f)
         val tarmac = lerp(p.tile, Color.Black, 0.45f)
@@ -288,25 +325,19 @@ private class PaceScene(start: RoadAhead?) {
         // Down the middle: a faint line on the straights, and each bend lit up in its own colour.
         var from = 0
         while (from < n - 1) {
-            val bend = bendAt(a, glide.carM + (from + 0.5) * step)
+            val bend = bendAt(a, glide.carM + (from + 0.5) * stepM)
             var to = from + 1
-            while (to < n - 1 && bendAt(a, glide.carM + (to + 0.5) * step) === bend) to++
-            for (i in from until to) {
-                val o = (i - from) * 4
-                lines[o] = x[i]
-                lines[o + 1] = y[i]
-                lines[o + 2] = x[i + 1]
-                lines[o + 3] = y[i + 1]
-            }
-            val count = (to - from) * 4
-            if (bend == null) pen.lines(this, lines, count, p.label, 1.6f * u, if (a == null) 0.25f else 0.5f, glow = false)
-            else pen.lines(this, lines, count, gradeColor(p, bend.grade), (wide * 0.26f).coerceAtLeast(3 * u))
+            while (to < n - 1 && bendAt(a, glide.carM + (to + 0.5) * stepM) === bend) to++
+            piece.rewind()
+            piece.moveTo(x(from), y(from))
+            for (i in from + 1..to) piece.lineTo(x(i), y(i))
+            if (bend == null) drawPath(piece, p.label, if (a == null) 0.25f else 0.5f, Stroke(1.6f * u, join = StrokeJoin.Round))
+            else glowPath(piece, gradeColor(p, bend.grade), (wide * 0.26f).coerceAtLeast(3 * u))
             from = to
         }
-        // Softly out of sight at the top of the panel, and wherever the road comes back past the words.
-        drawRect(Brush.verticalGradient(0f to p.tileTop, 1f to p.tileTop.copy(alpha = 0f), startY = h * 0.06f, endY = h * 0.26f), size = Size(w, h * 0.26f))
-        val edge = w * TEXT_SHARE
-        drawRect(Brush.horizontalGradient(0f to p.tile, 0.8f to p.tile.copy(alpha = 0.9f), 1f to p.tile.copy(alpha = 0f), startX = 0f, endX = edge), size = Size(edge, h))
+        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = h * 0.05f, endY = h * 0.26f), size = Size(w, h * 0.26f), blendMode = BlendMode.DstOut)
+        drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = edge * 0.62f, endX = edge * 1.04f), size = Size(edge * 1.04f, h), blendMode = BlendMode.DstOut)
+        drawContext.canvas.restore()
 
         // The car: an arrowhead.
         val c = (wide * 0.62f).coerceIn(9 * u, 17 * u)
@@ -408,7 +439,9 @@ internal fun TiltWidget(ctx: WidgetContext, modifier: Modifier) {
 private fun TiltDial(angle: Double?, side: Boolean, word: String, missing: String, ms: Int, modifier: Modifier) {
     val p = LocalPalette.current
     val skin = LocalSkin.current
-    val shown by animateFloatAsState(angle?.toFloat() ?: 0f, tween(ms, easing = LinearOutSlowInEasing), label = "tilt")
+    // Only read while drawing, so the dial turns without being laid out again.
+    val settling = animateFloatAsState(angle?.toFloat() ?: 0f, tween(ms, easing = LinearOutSlowInEasing), label = "tilt")
+    val ign = LocalIgnition.current
     val degrees = angle?.let { abs(it).roundToInt() }
     val color = when {
         degrees == null -> p.faint
@@ -428,8 +461,9 @@ private fun TiltDial(angle: Double?, side: Boolean, word: String, missing: Strin
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Canvas(Modifier.weight(1f).fillMaxWidth()) {
                 val u = unit.toPx()
-                val r = (size.minDimension / 2 - 13 * u).coerceAtLeast(4 * u)
+                val r = (size.minDimension / 2 - 12 * u).coerceAtLeast(4 * u)
                 val mid = center
+                val shown = settling.value + ign.level * 16f * sin(ign.phase * TURN) // the start-up sweep rocks the car
                 val turn = if (side) -shown else shown
                 if (skin.tileStyle == TileStyle.BEVEL) {
                     drawCircle(Brush.radialGradient(listOf(p.tileHi, p.tile), mid, r), r, mid)
@@ -461,12 +495,12 @@ private fun TiltDial(angle: Double?, side: Boolean, word: String, missing: Strin
                             if (side) {
                                 for (x in floatArrayOf(-1.3f, 1.35f)) {
                                     drawCircle(lerp(p.tile, Color.Black, 0.4f), 0.33f * z, Offset(x * z, ground - 0.33f * z))
-                                    drawCircle(p.label, 0.33f * z, Offset(x * z, ground - 0.33f * z), style = Stroke(max(1.6f * u, r * 0.035f)))
+                                    drawCircle(if (angle == null) p.faint else p.label, 0.33f * z, Offset(x * z, ground - 0.33f * z), style = Stroke(max(1.6f * u, r * 0.035f)))
                                 }
                             } else {
                                 for (x in floatArrayOf(-0.68f, 0.68f)) {
-                                    drawRect(p.label, Offset((x - 0.12f) * z, ground - 0.34f * z), Size(0.24f * z, 0.34f * z))
-                                    drawRect(p.red, Offset((x * 0.9f - 0.16f) * z, ground - 0.9f * z), Size(0.32f * z, 0.13f * z))
+                                    drawRect(if (angle == null) p.faint else p.label, Offset((x - 0.12f) * z, ground - 0.34f * z), Size(0.24f * z, 0.34f * z))
+                                    drawRect(if (angle == null) p.faint else p.red, Offset((x * 0.9f - 0.16f) * z, ground - 0.9f * z), Size(0.32f * z, 0.13f * z))
                                 }
                             }
                         }
@@ -481,7 +515,7 @@ private fun TiltDial(angle: Double?, side: Boolean, word: String, missing: Strin
             VSpace(2f)
             Row(verticalAlignment = Alignment.Top) {
                 Numeric(degrees?.toString() ?: "—", box.capNumber(number, hU, hU * 0.45f), color = color)
-                if (degrees != null) DText("°", number * 0.7f, color = p.label, weight = FontWeight.SemiBold)
+                if (degrees != null) DText("°", number * 0.56f, color = p.label, weight = FontWeight.SemiBold)
             }
             VSpace(2f)
             DText(

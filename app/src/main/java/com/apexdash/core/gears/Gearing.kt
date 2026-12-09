@@ -32,7 +32,7 @@ data class Gearing(val gears: List<Gear>, val from: String = "", val learnedUtc:
         private const val PULLS_TO = 0.88
 
         /** For the demo drive, so the ladder can be tried without a log: a typical WRX five-speed. */
-        val DEMO = Gearing(GearFit.BOXES[0].mapIndexed { i, r -> Gear(i + 1, r * 119.0, measured = false) }, "DEMO")
+        val DEMO = Gearing(GearFit.BOXES[0].mapIndexed { i, r -> Gear(i + 1, r * 119.0) }, "DEMO")
     }
 }
 

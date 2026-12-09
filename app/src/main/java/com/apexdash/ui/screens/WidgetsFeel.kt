@@ -56,6 +56,7 @@ import com.apexdash.ui.theme.Palette
 import com.apexdash.ui.theme.TileStyle
 import com.apexdash.ui.theme.u
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -180,8 +181,10 @@ internal fun CornerShapeWidget(ctx: WidgetContext, modifier: Modifier) {
             val wU = maxWidth.value / d.scale
             val hU = maxHeight.value / d.scale
             val dial: @Composable (Modifier) -> Unit = { m -> key(c?.number) { ShapeDial(c, smooth, m) } }
-            if (wU >= hU * 1.15f) {
-                val side = min(hU, wU * 0.64f)
+            // The numbers beside the dial or under it, whichever leaves it bigger.
+            val rowH = (hU * 0.24f).coerceIn(50f, 120f)
+            val side = min(hU, wU - max(92f, wU * 0.3f) - 10f)
+            if (side >= min(wU, hU - rowH - 6f)) {
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(10.u), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         for (i in 0..2) ShapeStat(i, c, Modifier.weight(if (i == 0) 1.35f else 1f).fillMaxWidth())
@@ -192,7 +195,7 @@ internal fun CornerShapeWidget(ctx: WidgetContext, modifier: Modifier) {
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     dial(Modifier.weight(1f).fillMaxWidth())
                     VSpace(6f)
-                    Row(Modifier.fillMaxWidth().height((hU * 0.24f).coerceIn(50f, 120f).u), Arrangement.spacedBy(10.u)) {
+                    Row(Modifier.fillMaxWidth().height(rowH.u), Arrangement.spacedBy(10.u)) {
                         for (i in 0..2) ShapeStat(i, c, Modifier.weight(1f).fillMaxHeight(), top = true)
                     }
                 }
@@ -206,8 +209,8 @@ private fun ShapeStat(i: Int, c: CornerTrace?, modifier: Modifier, top: Boolean 
     val cornering = c?.takeIf { it.right != null }
     when (i) {
         0 -> MiniStat("PEAK", cornering?.let { Fmt.g(it.peakG.toDouble()) } ?: "—", "G", modifier, fitAs = "0.00", top = top)
-        1 -> MiniStat("COASTING", cornering?.let { "%.1f".format(java.util.Locale.US, it.coastS) } ?: "—", "S", modifier, fitAs = "0.0", top = top)
-        else -> MiniStat("TRAIL BRAKE", cornering?.trail?.let { (it * 100).roundToInt().toString() } ?: "—", "%", modifier, fitAs = "100", top = top)
+        1 -> MiniStat("COASTING", cornering?.let { "%.1f".format(java.util.Locale.US, it.coastS) } ?: "—", "S", modifier, fitAs = "0.00", top = top)
+        else -> MiniStat("TRAIL BRAKE", cornering?.trail?.let { (it * 100).roundToInt().toString() } ?: "—", "%", modifier, fitAs = "0.00", top = top)
     }
 }
 
@@ -219,7 +222,8 @@ private fun ShapeDial(c: CornerTrace?, smooth: Boolean, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     val axis = dashStyle(14f, p.textDim, FontWeight.Bold, tracking = 0.12f)
     val ring = dashStyle(13f, p.label, FontWeight.SemiBold)
-    val pen = remember { GlowPen() }
+    val ign = LocalIgnition.current
+    val path = remember { Path() }
     val unit = 1.u
     // The path grows along its way between readings instead of jumping.
     val grown by animateFloatAsState(c?.count?.toFloat() ?: 0f, tween(if (smooth) 900 else 70, easing = LinearEasing), label = "shape")
@@ -250,20 +254,44 @@ private fun ShapeDial(c: CornerTrace?, smooth: Boolean, modifier: Modifier) {
             val m = measurer.measure(if (g == 1f) "1.0" else "0.5", ring)
             drawText(m, topLeft = Offset(mid.x + k * g * 0.71f + 3 * u, mid.y - k * g * 0.71f - m.size.height))
         }
+        if (ign.active) {
+            // The start-up sweep sends the dot once round the dial, like the G ball's.
+            val a = ign.phase * TURN
+            val dot = mid + Offset(sin(a), -cos(a)) * (ign.level * r * 0.8f)
+            drawCircle(p.accent, 0.22f * r * 0.5f, dot, alpha = 0.3f)
+            drawCircle(p.accent, 0.075f * r, dot)
+            return@Canvas
+        }
         if (lat == null || lon == null) return@Canvas
         val n = grown.roundToInt().coerceIn(0, lat.size)
         if (n == 0) return@Canvas
         // As the G ball moves: the way you feel it, so braking is up and a left turn goes right.
         fun at(i: Int) = Offset(mid.x - k * lat[i].coerceIn(-most, most), mid.y + k * lon[i].coerceIn(-most, most))
         val width = (r * 0.035f).coerceIn(2.4f * u, 7 * u)
-        val run = max(2, n / 36)
-        var i = 0
-        while (i < n - 1) {
-            val end = min(n - 1, i + run)
-            val g = lon[(i + end) / 2]
-            val color = if (g < 0) lerp(p.amber, p.red, (-g / 0.3f).coerceAtMost(1f)) else lerp(p.amber, p.green, (g / 0.2f).coerceAtMost(1f))
-            pen.lines(this, joined(end - i + 1) { o -> at(i + o).let { it.x to it.y } }, (end - i) * 4, color, width)
-            i = end
+        fun color(g: Float) = if (g < 0) lerp(p.amber, p.red, (-g / 0.3f).coerceAtMost(1f)) else lerp(p.amber, p.green, (g / 0.2f).coerceAtMost(1f))
+        fun piece(from: Int, to: Int): Path {
+            path.rewind()
+            at(from).let { path.moveTo(it.x, it.y) }
+            for (j in from + 1..to) at(j).let { path.lineTo(it.x, it.y) }
+            return path
+        }
+        // A few long pieces for the glow, so it runs on smoothly round a tight turn, and many short ones for the
+        // line itself, so its colour blends.
+        for ((pieces, glow) in listOf(7 to true, 40 to false)) {
+            val run = max(2, n / pieces)
+            var i = 0
+            while (i < n - 1) {
+                val end = min(n - 1, i + run)
+                val c = color(lon[(i + end) / 2])
+                if (glow) {
+                    piece(i, end)
+                    drawPath(path, c, 0.1f, Stroke(width * 5f, join = StrokeJoin.Round))
+                    drawPath(path, c, 0.22f, Stroke(width * 2.4f, join = StrokeJoin.Round))
+                } else {
+                    drawPath(piece(i, end), c, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+                i = end
+            }
         }
         val dot = at(n - 1)
         val size = (r * 0.075f).coerceIn(5 * u, 13 * u)
@@ -301,9 +329,17 @@ internal fun WaterCupWidget(ctx: WidgetContext, modifier: Modifier) {
         else -> "${cup.spills} ${if (cup.spills == 1) "SPILL" else "SPILLS"}" to p.label
     }
     val full = cup.spills == 0 && cup.level >= 1f
-    Tile(modifier, label = "WATER CUP", labelRight = if (full) null else "REFILL", onLabelRight = if (full) null else ctx.actions.refillCup) {
-        PictureGauge((cup.level * 100).roundToInt().toString(), "%", word, color, shape = 0.98f) {
-            eachFrame(frame) { scene.draw(this, p) }
+    val unit = 1.u
+    BoxWithConstraints(modifier) {
+        // Beside the button there's only room for the whole name on a wider panel.
+        val narrow = maxWidth.value / LocalDims.current.scale < 225f
+        Tile(
+            Modifier.fillMaxSize(), label = if (narrow && !full) "CUP" else "WATER CUP",
+            labelRight = if (full) null else "REFILL", onLabelRight = if (full) null else ctx.actions.refillCup,
+        ) {
+            PictureGauge((cup.level * 100).roundToInt().toString(), "%", word, color, shape = 0.98f) {
+                eachFrame(frame) { scene.draw(this, p, unit.toPx()) }
+            }
         }
     }
 }
@@ -372,12 +408,12 @@ private class CupScene(start: Ride, cup: CupInfo) {
         return moving
     }
 
-    fun draw(scope: DrawScope, p: Palette) = with(scope) {
-        val h = min(size.height * 0.93f, size.width * 0.96f / (2 * RIM) * 0.86f)
-        val top = (size.height - h) / 2
+    fun draw(scope: DrawScope, p: Palette, u: Float) = with(scope) {
+        val h = min(size.height * 0.87f, size.width * 0.96f / (2 * RIM) * 0.86f)
+        val top = (size.height - h) * 0.72f
         val mid = size.width / 2
         val floor = top + h
-        val line = (h * 0.018f).coerceAtLeast(1.5f)
+        val line = (h * 0.018f).coerceIn(1.6f * u, 4.2f * u)
         fun wall(y: Float) = h * (RIM + (BASE - RIM) * ((y - top) / h)) // how far the side is from the middle at this height
 
         val still = floor - h * FILL * level.value

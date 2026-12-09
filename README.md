@@ -286,7 +286,7 @@ Runs the 127 engine tests (lap, delta, drag, rolling, braking and G-force statis
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
 catalogue, the sun, climb, reading the head unit's temperature sensors, what moves the moving gauges, the co-driver on 40 made-up
-mountain roads, tilt from a head unit at an odd angle, and learning a car's gears from a log) and the 125 screen renders (every screen, all five skins,
+mountain roads, tilt from a head unit at an odd angle, and learning a car's gears from a log) and the 127 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
 every widget at its smallest, wide and short ones, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully

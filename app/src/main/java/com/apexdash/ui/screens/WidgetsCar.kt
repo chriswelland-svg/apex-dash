@@ -35,9 +35,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apexdash.core.Fmt
@@ -59,6 +61,7 @@ import com.apexdash.ui.components.Numeric
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.VSpace
 import com.apexdash.ui.components.controlShape
+import com.apexdash.ui.components.dashStyle
 import com.apexdash.ui.components.dimmed
 import com.apexdash.ui.components.heat
 import com.apexdash.ui.components.lightLevel
@@ -95,14 +98,16 @@ internal fun GearLadderWidget(ctx: WidgetContext, modifier: Modifier) {
             Spacer(Modifier.weight(1f))
             DText("Import one Accessport log", 22f, color = p.text, weight = FontWeight.Bold, maxLines = 2)
             VSpace(6f)
-            DText("In LOG, open the drive it's from. With RPM and speed in it, this learns your gears.", 18f, color = p.textDim, weight = FontWeight.Medium, maxLines = 5)
+            DText("In LOG, open the drive it's from and tap ADD LOG. With RPM and speed in it, this learns your gears.", 18f, color = p.textDim, weight = FontWeight.Medium, maxLines = 5)
             Spacer(Modifier.weight(1f))
         }
         return
     }
     val redline = ctx.redlineRpm
     val target = if (sample && s.speedMps < 3) 23f else s.speedMps.toFloat()
-    val speed by animateFloatAsState(target, tween(if (s.gps.hz in 0.1..3.0) 900 else 120, easing = LinearEasing), label = "ladder")
+    val gliding = animateFloatAsState(target, tween(if (s.gps.hz in 0.1..3.0) 900 else 120, easing = LinearEasing), label = "ladder")
+    // In steps of half a mile an hour: the whole ladder is laid out afresh each time this changes.
+    val speed by remember { derivedStateOf { (gliding.value * 5).roundToInt() / 5f } }
     val sweep = LocalIgnition.current.level
     val best = gearing.bestPull(speed.toDouble(), redline)
     Tile(modifier, label = "GEAR LADDER", labelRight = "RED $redline", labelRightColor = p.textDim, onLabelRight = ctx.actions.stepRedline) {
@@ -168,9 +173,9 @@ private fun GearRow(g: Gear, rpm: Double, redline: Int, best: Boolean, sweep: Fl
                 }
             }
         }
-        // Room for "~6,500"; TOO FAST shrinks to fit the same.
+        // Room for "~6,500". TOO FAST has to be smaller to fit, so where that's too small to read it's just OVER.
         Box(Modifier.width((rpmSize * 3.15f).u), contentAlignment = Alignment.CenterEnd) {
-            if (over) DText("TOO FAST", rpmSize * 0.64f, color = p.red, weight = FontWeight.Bold)
+            if (over) DText(if (rpmSize >= 22f) "TOO FAST" else "OVER", if (rpmSize >= 22f) rpmSize * 0.66f else rpmSize * 0.88f, color = p.red, weight = FontWeight.Bold)
             else DText((if (g.measured) "" else "~") + "%,d".format(Locale.US, (rpm / 10).roundToInt() * 10), rpmSize, color = if (best) p.text else p.textDim, weight = FontWeight.Bold)
         }
     }
@@ -203,7 +208,8 @@ internal fun TurboTimerWidget(ctx: WidgetContext, modifier: Modifier) {
                 val word = if (leftS == 0L) "OK TO SWITCH OFF" else "COOL DOWN"
                 val small = min((hU * 0.13f).coerceIn(14f, 30f), wU / ("OK TO SWITCH OFF".length * 0.62f)).coerceAtLeast(12f)
                 val bar = (hU * 0.07f).coerceIn(8f, 18f)
-                val size = fitNumber("0:00", null, wU, hU - small * 1.3f - bar - 14f)
+                // Three digits and a colon of just over a third of one.
+                val size = min(wU * 0.96f / (digitEm() * 3.36f), (hU - small * 1.3f - bar - 12f) / skin.sizeScale)
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Numeric(if (sweep > 0.5f) "8:88" else Fmt.countdown(leftS * 1000), size, color = color, segments = true)
@@ -216,6 +222,15 @@ internal fun TurboTimerWidget(ctx: WidgetContext, modifier: Modifier) {
             }
         }
     }
+}
+
+/** How wide the skin's widest digit is, for a size of 1: what [Numeric] spaces its digits by. */
+@Composable
+private fun digitEm(): Float {
+    val measurer = rememberTextMeasurer()
+    val style = dashStyle(100f, Color.White, FontWeight.Bold)
+    val px = with(LocalDensity.current) { 100.u.toPx() }
+    return remember(style, px) { "0123456789".maxOf { measurer.measure(it.toString(), style).size.width } / px }
 }
 
 // ------------------------------------------------------------------------------------ timeslip

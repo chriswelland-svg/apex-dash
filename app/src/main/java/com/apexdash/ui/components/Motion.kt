@@ -11,8 +11,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
@@ -98,6 +102,16 @@ class GlowPen {
         paint.strokeWidth = width
         canvas.drawLines(pts, 0, count, paint)
     }
+}
+
+/**
+ * The same glow as [GlowPen] for a curve that bends tightly: one stroke with rounded joints, where
+ * separate pieces would fan out like the teeth of a comb.
+ */
+fun DrawScope.glowPath(path: Path, color: Color, width: Float, alpha: Float = 1f) {
+    drawPath(path, color, 0.1f * alpha, Stroke(width * 5f, join = StrokeJoin.Round))
+    drawPath(path, color, 0.22f * alpha, Stroke(width * 2.4f, join = StrokeJoin.Round))
+    drawPath(path, color, alpha, Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /**

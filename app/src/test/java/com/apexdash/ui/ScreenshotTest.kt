@@ -177,6 +177,7 @@ class ScreenshotTest {
         editing: Boolean = false,
         selected: Int? = null,
         library: WidgetCategory? = null,
+        libraryFrom: Int = 0,
         night: Boolean = false,
         ignition: Ignition = Ignition.OFF,
         units: UnitSystem = UnitSystem.IMPERIAL,
@@ -205,7 +206,7 @@ class ScreenshotTest {
         paparazzi.snapshot {
             Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night, ignition = ignition,
                 profileIndex = DriveProfiles.indexOf(allProfiles, profile.id), railContent = rail,
-                overlay = { if (library != null) WidgetLibrary(ctx, onPick = {}, onClose = {}, initial = library) }) {
+                overlay = { if (library != null) WidgetLibrary(ctx, onPick = {}, onClose = {}, initial = library, startAt = libraryFrom) }) {
                 CustomProfilePage(profile, ctx, editing, selected, onSelect = {}, onLayout = {}, onHold = {})
             }
         }
@@ -288,6 +289,10 @@ class ScreenshotTest {
     @Test fun car() = pageShot(Skins.Motorsport, carPage, tweak = ::lateOn)
     @Test fun carGt() = pageShot(Skins.Gt, carPage)
     @Test fun carRetroNight() = pageShot(Skins.Retro, carPage, night = true, tweak = ::lateOn)
+    /** The ends of the picker's tabs, where the new ones are: parked, with no log and nothing known, as you'd first see them. */
+    @Test fun widgetLibraryNewG() = pageShot(Skins.Rally, dataPage, editing = true, library = WidgetCategory.G_FORCE, libraryFrom = 16, knowsTheRoad = false, gearing = null)
+    @Test fun widgetLibraryNewGauges() = pageShot(Skins.Motorsport, dataPage, editing = true, library = WidgetCategory.GAUGES, libraryFrom = 12, seconds = 3.0, knowsTheRoad = false, gearing = null)
+
     /** Seven seconds into a run. */
     @Test fun carRunning() = pageShot(Skins.Endurance, carPage, seconds = DemoDrive.HOLD_S + 7)
     /** On the line with the second amber lit. */

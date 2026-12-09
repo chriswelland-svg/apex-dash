@@ -118,6 +118,9 @@ enum class WidgetType(
     /** False for retired widgets, which the picker leaves out. */
     val offered: Boolean get() = this != MUSIC
 
+    /** Came with this version: the picker says so, since new ones go at the end of their tab. */
+    val isNew: Boolean get() = ordinal >= HELD_G.ordinal
+
     companion object {
         /** What the picker shows under [category], in order. */
         fun offered(category: WidgetCategory): List<WidgetType> = entries.filter { it.offered && it.category == category }

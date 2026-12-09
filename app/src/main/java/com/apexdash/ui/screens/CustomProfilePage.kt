@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -435,9 +436,9 @@ private fun RailAction(label: String, onClick: () -> Unit, enabled: Boolean = tr
     }
 }
 
-/** Every widget as a live miniature at its usual size. Tap one to add it to the page. */
+/** Every widget as a live miniature at its usual size. Tap one to add it to the page. [startAt] scrolls to one, for the renders. */
 @Composable
-fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () -> Unit, initial: WidgetCategory = WidgetCategory.G_FORCE) {
+fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () -> Unit, initial: WidgetCategory = WidgetCategory.G_FORCE, startAt: Int = 0) {
     val p = LocalPalette.current
     var category by rememberSaveable { mutableStateOf(initial) }
     Box(
@@ -473,6 +474,7 @@ fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () 
                 LazyVerticalGrid(
                     GridCells.Fixed(4),
                     Modifier.weight(1f),
+                    state = rememberLazyGridState(if (category == initial) startAt else 0),
                     horizontalArrangement = Arrangement.spacedBy(10.u),
                     verticalArrangement = Arrangement.spacedBy(10.u),
                 ) {
@@ -500,7 +502,10 @@ private fun WidgetCard(type: WidgetType, ctx: WidgetContext, onClick: () -> Unit
     ) {
         WidgetMiniature(type, ctx, Modifier.fillMaxWidth().height(116.u).clip(RoundedCornerShape(4.u)).background(p.bg))
         VSpace(10f)
-        DText(type.title, 21f, color = p.text, weight = FontWeight.Bold, tracking = 0.04f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DText(type.title, 21f, Modifier.weight(1f), p.text, FontWeight.Bold, tracking = 0.04f)
+            if (type.isNew) Label("NEW", color = p.accent, size = 14f)
+        }
         VSpace(3f)
         DText(type.summary, 16f, color = p.textDim, weight = FontWeight.Medium)
     }
