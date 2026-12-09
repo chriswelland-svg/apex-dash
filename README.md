@@ -5,6 +5,8 @@ every drive. Works from GPS alone, so nothing connects to the car's ECU and your
 stays plugged in.
 
 <p>
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_data.png" width="49%" alt="Co-driver, held G, water cup, corner shape, tilt and gear ladder widgets, Rally skin">
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_car.png" width="49%" alt="Timeslip, turbo timer, speed alarm and break time widgets">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_motionBrakingEndurance.png" width="49%" alt="Moving gauges under braking: weight shift, neon road, liquid G, spool, brake glow and warp">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_driveEndurance.png" width="49%" alt="Drive screen, Endurance skin: powder blue rail with a marigold stripe, sunray G dial">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_widgetsG.png" width="49%" alt="G-force widgets on a custom page: G needle, grip used, driving state, G records, corner stats">
@@ -15,9 +17,41 @@ stays plugged in.
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
 
-**Download:** `Apex-1.8.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+**Download:** `Apex-1.9.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
 (1.9 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 1.9**
+- **Ten new widgets**, 62 in all, for things other dashes could tell you and this one couldn't. They're in
+  the widget picker (hold a custom page, then **+ ADD**). Nothing on the dash changes until you add one.
+- **CO-DRIVER** (*GAUGES*): a rally co-driver for roads you've driven before. It shows the next bend before
+  you reach it: which way, how tight from 1 (a hairpin) to 6 (barely a bend), how far off, and what
+  comes after, beside the road unrolling in front of the car.
+  - It learns from your saved drives, so it already knows any road in your log. On track it knows the lap
+    from the second time round. On a new road it says so, and has it for next time.
+  - **VOICE** reads the bends out ("Left 4, tightens. Into hairpin right"), leaving out any you're already
+    slow enough for. It never says how fast to go.
+  - Where you've gone both ways at a junction it waits to see which you take, rather than guess.
+  - Delete a drive and the roads only it knew are forgotten too. It all stays on the head unit.
+- **G-force** (*G-FORCE*):
+  - **HELD G:** the most G you've kept up for 1 to 10 seconds, against your best ever. One bump can set a
+    peak, but only grip can hold one.
+  - **CORNER SHAPE:** the path the G took through your last corner, red on the brakes, amber through the
+    turn and green on the way out, with how long you coasted and how much you braked while turning in.
+  - **WATER CUP:** the old test of a smooth driver. Build the G gently and the water leans and stays in, even at
+    0.8 G. Snatch at it and some slops out. **REFILL** starts again.
+- **The car** (*GAUGES* and *TIMERS*):
+  - **GEAR LADDER:** your engine speed in every gear at the speed you're doing. The gear that pulls hardest is
+    green, and any that would over-rev it say TOO FAST. It learns your gears from one Accessport log with RPM and
+    speed in it, including logs you've already added. Tap **RED** to set your red line.
+  - **TIMESLIP:** a drag-strip slip that fills in as you run: 60 ft, 330 ft, 1/8, 1000 ft and 1/4 mile. **LIGHTS**
+    runs the starting lights and times your reaction. Only at the strip or on closed roads.
+  - **TURBO TIMER:** how long to let the turbo cool before you switch off. Like the turbo timers of the 90s it goes by
+    how hard you've been driving. It's an estimate, not a temperature.
+  - **TILT:** nose up or down, and leaning left or right. It needs the head unit's motion sensor (see *Setup > Motion
+    sensor*). Without one it still shows the hill, from GPS. Park on the flat and tap **SET LEVEL** for the truest reading.
+- **Everyday:** **SPEED ALARM** speaks up when you go over a speed you set, and **BREAK TIME** counts the time since you last
+  stopped for ten minutes and says when it's been two hours. Both only work while they're on one of your pages.
 
 **New in 1.8**
 - **Six gauges that move**, for your custom pages (*GAUGES* tab, 52 widgets in all):
@@ -178,7 +212,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.8.0.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.9.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -248,10 +282,11 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 85 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 126 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
-catalogue, the sun, climb, reading the head unit's temperature sensors, and what moves the moving gauges) and the 107 screen renders (every screen, all five skins,
+catalogue, the sun, climb, reading the head unit's temperature sensors, what moves the moving gauges, the co-driver on 40 made-up
+mountain roads, tilt from a head unit at an odd angle, and learning a car's gears from a log) and the 125 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
 every widget at its smallest, wide and short ones, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully

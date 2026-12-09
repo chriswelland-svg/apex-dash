@@ -10,6 +10,7 @@ import com.apexdash.core.motion.FrameGate
 import com.apexdash.core.motion.Glide
 import com.apexdash.core.motion.HeadingGlide
 import com.apexdash.core.motion.NeonRoad
+import com.apexdash.core.motion.RoadGlide
 import com.apexdash.core.motion.Sparks
 import com.apexdash.core.motion.Spring
 import com.apexdash.core.motion.StarField
@@ -18,6 +19,8 @@ import com.apexdash.core.motion.WireCar
 import com.apexdash.core.motion.patternStep
 import com.apexdash.core.motion.showSpin
 import com.apexdash.core.physics.BrakeHeat
+import com.apexdash.core.road.RoadAhead
+import com.apexdash.core.road.Stretch
 import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.sun.Sun
 import com.apexdash.ui.components.heat
@@ -36,6 +39,35 @@ import kotlin.math.min
 
 /** What moves the 1.8 gauges: weight shift, liquid G, neon road, warp, spool and brake glow. */
 class MotionTest {
+
+    /** The co-driver's road with a fix a second: it should roll by evenly, never jump or go backwards, and stay with the car. */
+    @Test fun theRoadRollsByBetweenFixes() {
+        val heading = FloatArray(400)
+        val glide = RoadGlide()
+        val random = java.util.Random(4)
+        var speed = 20.0
+        var truth = 100.0
+        var ahead = RoadAhead(1, 0, truth, speed, emptyList(), Stretch(0.0, heading, 2000.0, false))
+        glide.step(ahead, 0f)
+        for (frame in 1..1200) {
+            val t = frame / 30.0
+            speed = 20 + 6 * kotlin.math.sin(t / 3)
+            truth += speed / 30
+            if (frame % 30 == 0) ahead = RoadAhead(1, frame * 33L, truth + random.nextGaussian() * 1.0, speed, emptyList(), ahead.road)
+            val was = glide.carM
+            assertTrue(glide.step(ahead, 1 / 30f))
+            val moved = (glide.carM - was) * 30
+            assertTrue("$moved m/s at ${speed.toInt()}", moved > speed * 0.4 && moved < speed * 1.6)
+            assertEquals(truth, glide.carM, 4.5)
+        }
+        // No more fixes: it carries on for a moment, then waits.
+        var moving = 0
+        repeat(150) { if (glide.step(ahead, 1 / 30f)) moving++ }
+        assertTrue("$moving frames", moving in 40..80)
+        // It lost the road and found it again somewhere else: straight there.
+        glide.step(RoadAhead(2, 99_999, 7.0, 10.0, emptyList(), ahead.road), 1 / 30f)
+        assertEquals(7.0, glide.carM, 1e-9)
+    }
 
     @Test fun glideCoversTheGapBetweenReadingsEvenly() {
         val g = Glide()

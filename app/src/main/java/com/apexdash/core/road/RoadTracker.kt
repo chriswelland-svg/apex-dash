@@ -128,7 +128,7 @@ class RoadTracker(private val road: RoadMemory) {
             val span = m[j + 1] - m[j]
             raw[i] = turn[j] + (turn[j + 1] - turn[j]) * (if (span > 1e-6) ((x - m[j]) / span).coerceIn(0.0, 1.0) else 0.0)
         }
-        // GPS headings wobble by a degree or so: smooth over about 15 m either way.
+        // GPS headings wobble by a degree or so: smooth over 10 m either way.
         val heading = FloatArray(count) { i ->
             val r = min(SMOOTH, min(i, count - 1 - i))
             var sum = 0.0

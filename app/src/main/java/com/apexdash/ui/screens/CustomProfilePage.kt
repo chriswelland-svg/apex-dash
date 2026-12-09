@@ -478,7 +478,7 @@ fun WidgetLibrary(ctx: WidgetContext, onPick: (WidgetType) -> Unit, onClose: () 
                 ) {
                     items(WidgetType.offered(category), key = { it.name }) { type ->
                         // Several moving gauges can be on show at once here: slower frames keep the list smooth.
-                        CompositionLocalProvider(LocalMotionFps provides 12) { WidgetCard(type, ctx) { onPick(type) } }
+                        CompositionLocalProvider(LocalMotionFps provides 12, LocalWidgetSample provides true) { WidgetCard(type, ctx) { onPick(type) } }
                     }
                 }
             }

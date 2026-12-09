@@ -117,6 +117,8 @@ fun Numeric(
     modifier: Modifier = Modifier,
     color: Color = LocalPalette.current.text,
     weight: FontWeight = FontWeight.Bold,
+    /** Seven-segment digits: always on the Retro skin, and on gauges that are digital whatever the skin. */
+    segments: Boolean = LocalSkin.current.segments,
 ) {
     val style = dashStyle(size, color, weight)
     val measurer = rememberTextMeasurer()
@@ -125,7 +127,7 @@ fun Numeric(
         val w = "0123456789".maxOf { measurer.measure(it.toString(), style).size.width }
         with(density) { w.toDp() }
     }
-    if (LocalSkin.current.segments) {
+    if (segments) {
         SegmentNumeric(text, size, cell, style, color, modifier)
         return
     }

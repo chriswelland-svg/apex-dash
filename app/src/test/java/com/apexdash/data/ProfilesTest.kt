@@ -110,7 +110,7 @@ class ProfilesTest {
         }
         val tabs = WidgetCategory.entries.flatMap { WidgetType.offered(it) }
         assertEquals(WidgetType.entries.filter { it.offered }, tabs.sortedBy { it.ordinal })
-        assertEquals(52, tabs.size)
+        assertEquals(62, tabs.size)
         assertEquals("titles are unique", tabs.size, tabs.map { it.title }.toSet().size)
         assertTrue(WidgetType.MUSIC !in tabs)
     }
@@ -153,5 +153,20 @@ class ProfilesTest {
         val edited = old.copy(profile = "custom-2", customProfiles = listOf(CustomLayouts.track().copy(name = "CANYON"), CustomLayouts.cruise()))
         val round = json.decodeFromString(AppSettings.serializer(), json.encodeToString(AppSettings.serializer(), edited))
         assertEquals(edited, round)
+    }
+
+    /** 1.9's widgets are in the picker, and nowhere until you put them there. */
+    @Test fun newWidgetsStayOutOfTheStartingLayouts() {
+        val new = setOf(
+            WidgetType.HELD_G, WidgetType.CORNER_SHAPE, WidgetType.WATER_CUP, WidgetType.CO_DRIVER, WidgetType.TILT,
+            WidgetType.GEAR_LADDER, WidgetType.TURBO_TIMER, WidgetType.TIMESLIP, WidgetType.SPEED_ALARM, WidgetType.BREAK_TIME,
+        )
+        for (page in CustomLayouts.defaults()) assertTrue(page.name, page.widgets.none { it.type in new })
+        val offered = WidgetCategory.entries.flatMap { WidgetType.offered(it) }
+        assertTrue(offered.containsAll(new))
+        for (w in new) {
+            assertTrue("${w.title} fits the grid", w.minW <= w.defW && w.minH <= w.defH && w.defW <= WidgetGrid.COLS && w.defH <= WidgetGrid.ROWS)
+            assertTrue("${w.title}'s line fits its card", w.summary.length <= 40)
+        }
     }
 }

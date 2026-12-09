@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -25,13 +26,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apexdash.core.Fmt
+import com.apexdash.core.MPH_TO_MPS
 import com.apexdash.core.UnitSystem
 import com.apexdash.core.analysis.Records
 import com.apexdash.core.engine.DashState
 import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.engine.MapModel
+import com.apexdash.core.gears.Gearing
 import com.apexdash.core.model.GSource
 import com.apexdash.core.temp.DeviceTempState
 import com.apexdash.data.LedMode
@@ -46,24 +50,32 @@ import com.apexdash.ui.components.LedBar
 import com.apexdash.ui.components.Numeric
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.VSpace
+import com.apexdash.ui.components.dashStyle
 import com.apexdash.ui.components.loadFraction
 import com.apexdash.ui.theme.Dims
 import com.apexdash.ui.theme.LocalDims
 import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
+import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.u
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import androidx.compose.runtime.remember
-import androidx.compose.ui.text.rememberTextMeasurer
-import com.apexdash.ui.components.dashStyle
-import com.apexdash.ui.theme.LocalSkin
 
 /** Totals over every saved drive (demo drives don't count), for the odometer. */
 data class Odometer(val distanceM: Double = 0.0, val drives: Int = 0)
+
+/** What the buttons on widgets do. */
+class WidgetActions(
+    val refillCup: () -> Unit = {},
+    val runLights: () -> Unit = {},
+    val setLevel: () -> Unit = {},
+    val toggleCoDriverVoice: () -> Unit = {},
+    val stepRedline: () -> Unit = {},
+    val stepSpeedAlarm: (up: Boolean) -> Unit = {},
+)
 
 /** Everything a widget can draw from. */
 class WidgetContext(
@@ -82,6 +94,13 @@ class WidgetContext(
     val odometer: Odometer = Odometer(),
     /** The head unit's own temperature reading, for TEMPERATURE. */
     val deviceTemp: DeviceTempState = DeviceTempState(),
+    /** The car's gears, if it has learned them, and where its red line starts, for GEAR LADDER. */
+    val gearing: Gearing? = null,
+    val redlineRpm: Int = 6_500,
+    val coDriverVoice: Boolean = false,
+    /** SPEED ALARM's limit. */
+    val speedAlarmMps: Double = 80 * MPH_TO_MPS,
+    val actions: WidgetActions = WidgetActions(),
     val onResetG: () -> Unit,
 )
 
