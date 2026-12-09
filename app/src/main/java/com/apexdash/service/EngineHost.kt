@@ -730,7 +730,15 @@ class EngineHost(private val app: ApexApp) {
         }
     }
 
-    fun deleteSession(id: String) = app.sessions.delete(id)
+    fun deleteSession(id: String) {
+        app.sessions.delete(id)
+        app.roads.driveDeleted()
+    }
+
+    fun deleteAllSessions() {
+        app.sessions.deleteAll()
+        app.roads.driveDeleted()
+    }
 
     private fun newTrackName(): String {
         val n = app.tracks.tracks.value.count { !it.demo } + 1

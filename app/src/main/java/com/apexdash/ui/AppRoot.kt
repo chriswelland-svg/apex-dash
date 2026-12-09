@@ -350,7 +350,7 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                             actions = SetupActions(
                                 update = app.settings::update,
                                 deleteTrack = host::deleteTrack,
-                                deleteAllDrives = { app.sessions.deleteAll() },
+                                deleteAllDrives = host::deleteAllSessions,
                                 resetDragBests = { app.perf.clear() },
                                 recalibrateImu = host::recalibrateImu,
                                 exit = onExit,

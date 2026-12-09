@@ -18,7 +18,7 @@ stays plugged in.
 </p>
 
 **Download:** `Apex-1.9.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
-(1.9 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
+(2.0 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
 
 **New in 1.9**
@@ -282,7 +282,7 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 127 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 128 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
 catalogue, the sun, climb, reading the head unit's temperature sensors, what moves the moving gauges, the co-driver on 40 made-up

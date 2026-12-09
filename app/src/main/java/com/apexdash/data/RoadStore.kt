@@ -38,6 +38,14 @@ class RoadStore(private val file: File, private val sessions: SessionStore) {
         }
     }
 
+    /**
+     * A drive is being deleted. While the co-driver is in use it notices by itself; otherwise the file goes, so
+     * where you've been never outlives the drive. It's worked out again if the co-driver comes back.
+     */
+    fun driveDeleted() {
+        if (!started) scope.launch { file.delete() }
+    }
+
     private fun update(memory: RoadMemory?, list: List<SessionMeta>): RoadMemory {
         val drives = list.filter { !it.inProgress && !it.demo }
         val ids = drives.mapTo(HashSet()) { it.id }

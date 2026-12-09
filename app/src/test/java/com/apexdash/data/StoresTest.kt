@@ -70,6 +70,14 @@ class StoresTest {
         assertEquals(0.0, wait(roads.roads) { it !== third }!!.lengthM, 0.0)
     }
 
+    /** With the co-driver off every page nothing is watching the drives, so deleting one has to take the file with it. */
+    @Test fun rememberedRoadsNeverOutliveADeletedDrive() {
+        val file = File(dir.root, "roads.bin").apply { writeText("roads") }
+        RoadStore(file, SessionStore(File(dir.root, "sessions"))).driveDeleted()
+        runBlocking { withTimeout(5_000) { while (file.exists()) delay(10) } }
+        assertFalse(file.exists())
+    }
+
     @Test fun demoDrivesArentRoads() {
         val sessions = SessionStore(File(dir.root, "sessions"))
         val rec = sessions.begin("x-demo", 0, 0)
