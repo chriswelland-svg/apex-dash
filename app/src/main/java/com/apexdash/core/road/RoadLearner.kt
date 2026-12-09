@@ -164,7 +164,8 @@ class RoadLearner(private val road: RoadMemory) {
     private fun leads(from: Int, to: Int): Boolean {
         var id = from
         var gone = 0.0
-        while (gone < WANDER_LENGTH_M) {
+        for (step in 0 until RoadMemory.MAX_STEPS) {
+            if (gone >= WANDER_LENGTH_M) return false
             val n = road.next(id)
             if (n == NONE || n >= first) return false
             gone += road.gapM(id, n)

@@ -363,6 +363,60 @@ class RoadTest {
         assertTrue(said, missed + wrongWay + offByMore <= bends / 100 && offByOne <= bends / 8 && farOut <= bends / 20)
     }
 
+    /**
+     * Driving no one would do: round and round a car park's worth of streets with U-turns, stops, GPS jumps and gaps, so roads
+     * overlap every way they can. Nothing sensible to say about it, but it must never break, hang or lose its links.
+     */
+    @Test(timeout = 60_000) fun survivesAnyDriving() {
+        for (seed in 0L until 120L) {
+            val r = Random(seed)
+            val m = RoadMemory()
+            val c = CoDriver().apply { on = true }
+            repeat(4) { day ->
+                val learner = RoadLearner(m)
+                var x = r.nextDouble() * 200
+                var y = r.nextDouble() * 200
+                var h = r.nextInt(8) * PI / 4
+                var curve = 0.0
+                var speed = 8.0
+                // From the second day on it knows what it learned before (and may be handed a new memory mid-drive).
+                if (day > 0) c.saved = m.copy()
+                for (i in 0 until 500) {
+                    when (r.nextInt(40)) {
+                        0 -> h += PI
+                        1 -> { x += r.nextGaussian() * 120; y += r.nextGaussian() * 120 }
+                        2, 3 -> h += (if (r.nextBoolean()) 1 else -1) * PI / 2
+                        4 -> speed = 0.0
+                        5, 6 -> speed = 3 + r.nextDouble() * 25
+                        7, 8, 9 -> curve = r.nextGaussian() * 0.05
+                        10 -> curve = 0.0
+                        11 -> if (r.nextInt(6) == 0) c.reset()
+                        12 -> if (r.nextInt(6) == 0) learner.breakOff()
+                    }
+                    if (x * x + y * y > 400 * 400) h = kotlin.math.atan2(-x, -y)
+                    h += curve * speed
+                    x += sin(h) * speed
+                    y += cos(h) * speed
+                    val (lat, lon) = origin.toLatLon(Vec2(x + r.nextGaussian() * 2, y + r.nextGaussian() * 2))
+                    val fix = Fix(clock, clock, lat, lon, null, speed, if (speed > 2.5) (Math.toDegrees(h) % 360 + 360) % 360 else null, 3 + r.nextDouble() * 30, 8)
+                    clock += if (r.nextInt(100) == 0) 60_000L else 1_000L
+                    learner.onFix(fix)
+                    c.onFix(fix)
+                    c.drainCalls()
+                    c.info!!.ahead?.let { a ->
+                        assertTrue(a.carM.isFinite() && a.road.heading.all { it.isFinite() } && a.road.heading.size < 400)
+                        for (b in a.bends) assertTrue(b.grade in 1..6 && b.endM >= b.startM && b.radiusM > 0)
+                    }
+                    assertTrue(learner.settled <= m.size)
+                }
+            }
+            for (i in 0 until m.size) assertTrue("seed $seed: point $i links outside the memory", m.next(i) in -1 until m.size && m.prev(i) in -1 until i + 1)
+            assertTrue(m.lengthM >= 0)
+            val bytes = ByteArrayOutputStream().also { m.write(DataOutputStream(it)) }.toByteArray()
+            assertEquals(m.size, RoadMemory.read(DataInputStream(ByteArrayInputStream(bytes))).size)
+        }
+    }
+
     /** A 10 Hz receiver puts points closer together; the calls should come out the same. */
     @Test fun worksWithAFasterGps() {
         val road = MadeUpRoad().straight(500).bend(55.0, 80.0, true).straight(400)

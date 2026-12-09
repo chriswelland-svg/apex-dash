@@ -98,7 +98,7 @@ class RoadTracker(private val road: RoadMemory) {
         var id = at
         var d = atM
         var toFork = false
-        while (d - carM < lookM) {
+        while (d - carM < lookM && ids.size < RoadMemory.MAX_STEPS) {
             if (road.isFork(id) && d - carM > PAST_FORK_M) {
                 toFork = true
                 break

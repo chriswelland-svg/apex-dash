@@ -51,8 +51,9 @@ class RoadMemory {
     /** True where you've gone more than one way, so there's no telling which comes next. */
     fun isFork(id: Int): Boolean = fork[id]
 
+    /** A point can't lead to itself: going along the road would never end. */
     fun setNext(id: Int, to: Int) {
-        next[id] = to
+        next[id] = if (to == id) NONE else to
     }
 
     fun setFork(id: Int, on: Boolean) {
@@ -118,7 +119,8 @@ class RoadMemory {
         var best: Place? = null
         var id = from
         var gone = 0.0
-        while (true) {
+        // Roads can lead round in a circle, however small: the count is there so nothing can keep it going round.
+        for (step in 0 until MAX_STEPS) {
             val n = next[id]
             // Points can be further apart than usual where they were driven fast: allow for the gap to the next.
             val toNext = if (n == NONE) MAX_ALONG_M else gapM(id, n)
@@ -201,6 +203,9 @@ class RoadMemory {
 
     companion object {
         const val NONE = -1
+
+        /** Far more points than any look along a road should pass. */
+        const val MAX_STEPS = 600
 
         /** How far before or after a point still counts as being at it. */
         private const val MAX_ALONG_M = 24.0
