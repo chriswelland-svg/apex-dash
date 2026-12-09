@@ -83,8 +83,8 @@ class RoadLearner(private val road: RoadMemory) {
         }
         val other = road.find(s.latE7, s.lonE7, s.heading, MAX_CROSS_M, MAX_TURN, settled)
         if (other != null && unsure.isNotEmpty()) {
-            // From one road it knows straight on to another: that's a junction too.
-            road.setFork(at, true)
+            // From one road it knows straight on to another: that's a junction too, unless the first simply ended here.
+            if (road.next(at) == NONE) road.setNext(at, if (other.alongM <= 0) other.id else road.next(other.id)) else road.setFork(at, true)
             at = other.id
             unsure.clear()
             return

@@ -223,6 +223,22 @@ class RoadTest {
         for (i in 0 until m.size) assertFalse("left a fork behind", m.isFork(i))
     }
 
+    /** One drive ended half way along, another began further on: once you've driven through, it sees right past the join. */
+    @Test fun seesPastWhereAnOldDriveEnded() {
+        val whole = MadeUpRoad().straight(900).bend(60.0, 90.0, true).straight(400)
+        val all = drive(whole, seed = 1)
+        val m = memoryOf(all.filter { it.second < 700 }, all.filter { it.second > 730 })
+        assertEquals("before driving through it stops at the gap", 0, coDriver(m).let { c ->
+            var n = 0
+            for ((fix, s) in drive(whole, seed = 2)) if (s < 690) { c.onFix(fix); n = c.info!!.ahead?.bends?.size ?: 0 }
+            n
+        })
+        RoadLearner(m).also { l -> drive(whole, seed = 3).forEach { l.onFix(it.first) } }
+        val (bend, distance) = heard(coDriver(m), drive(whole, seed = 4), 900.0, 260.0)!!
+        assertEquals(3, bend.grade)
+        assertEquals(260.0, distance, 25.0)
+    }
+
     @Test fun learnsALapTheFirstTimeRound() {
         val demo = DemoDrive(rateHz = 1.0, seed = 11)
         val c = CoDriver().apply {

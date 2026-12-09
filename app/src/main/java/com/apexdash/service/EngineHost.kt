@@ -652,7 +652,7 @@ class EngineHost(private val app: ApexApp) {
         val overlay = ApOverlay(log, import)
         // A log that shows at least as many gears as the last one that did is the better teacher.
         val gears = GearFit.learn(log, fit.speedScale, name, import.importedUtc)?.takeIf { it.measured >= (settings.gearing?.measured ?: 0) }
-        if (gears != null) app.settings.update { it.copy(gearing = gears) }
+        if (gears != null) withContext(Dispatchers.Main) { app.settings.update { it.copy(gearing = gears) } }
         showMessage("Accessport log lined up: ${overlay.roles.size} readings." + if (gears != null) " GEAR LADDER has your gears." else "")
         ReplayModel(meta, samples, model.projection, model.path, model.lapRanges, model.gates, overlay)
     }
