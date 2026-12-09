@@ -206,6 +206,16 @@ fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
         WidgetType.WARP -> WarpWidget(ctx, modifier)
         WidgetType.SPOOL -> SpoolWidget(ctx, modifier)
         WidgetType.BRAKE_GLOW -> BrakeGlowWidget(ctx, modifier)
+        WidgetType.HELD_G -> HeldGWidget(ctx, modifier)
+        WidgetType.CORNER_SHAPE -> CornerShapeWidget(ctx, modifier)
+        WidgetType.WATER_CUP -> WaterCupWidget(ctx, modifier)
+        WidgetType.CO_DRIVER -> CoDriverWidget(ctx, modifier)
+        WidgetType.TILT -> TiltWidget(ctx, modifier)
+        WidgetType.GEAR_LADDER -> GearLadderWidget(ctx, modifier)
+        WidgetType.TURBO_TIMER -> TurboTimerWidget(ctx, modifier)
+        WidgetType.TIMESLIP -> TimeslipWidget(ctx, modifier)
+        WidgetType.SPEED_ALARM -> SpeedAlarmWidget(ctx, modifier)
+        WidgetType.BREAK_TIME -> BreakTimeWidget(ctx, modifier)
     }
 }
 

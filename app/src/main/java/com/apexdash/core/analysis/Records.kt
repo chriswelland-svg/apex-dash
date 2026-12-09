@@ -2,6 +2,7 @@ package com.apexdash.core.analysis
 
 import com.apexdash.core.geo.LocalProjection
 import com.apexdash.core.gforce.GStats
+import com.apexdash.core.gforce.HeldG
 import com.apexdash.core.model.PerfKind
 import com.apexdash.core.model.SessionMeta
 import com.apexdash.core.storage.Sample
@@ -54,10 +55,12 @@ data class DriveSummary(
     val perf: List<PerfSpot> = emptyList(),
     val pathX: List<Float> = emptyList(),
     val pathY: List<Float> = emptyList(),
+    /** The most G held for each of [HeldG.SECONDS]. */
+    val held: List<Float> = emptyList(),
     val version: Int = VERSION,
 ) {
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val MAX_PATH = 240
 
         /**
@@ -145,6 +148,8 @@ data class DriveSummary(
                 perf = perf,
                 pathX = px,
                 pathY = py,
+                // Measured live it saw every reading; worked out afterwards it only has the recorded ones.
+                held = meta.held.ifEmpty { HeldG.of(samples) },
             )
         }
 
@@ -178,6 +183,8 @@ class Records(
     val entries: Map<RecordKind, RecordEntry>,
     /** The grip shape of every drive combined. */
     val allTime: FloatArray,
+    /** The most G ever held for each of [HeldG.SECONDS]. */
+    val held: FloatArray = FloatArray(HeldG.SECONDS.size),
 ) {
     val first: DriveSummary? get() = drives.firstOrNull()
     val latest: DriveSummary? get() = drives.lastOrNull()
@@ -192,6 +199,7 @@ class Records(
             if (use.isEmpty()) return EMPTY
             val env = FloatArray(GStats.BINS)
             for (d in use) for (b in 0 until minOf(env.size, d.envelope.size)) if (d.envelope[b] > env[b]) env[b] = d.envelope[b]
+            val held = FloatArray(HeldG.SECONDS.size) { i -> use.maxOf { it.held.getOrElse(i) { 0f } } }
             val entries = HashMap<RecordKind, RecordEntry>()
             fun bestSpot(kind: RecordKind, pick: (DriveSummary) -> GSpot?) {
                 var best: RecordEntry? = null
@@ -215,7 +223,7 @@ class Records(
             }
             bestRun(RecordKind.ZERO_60, PerfKind.ZERO_60)
             bestRun(RecordKind.QUARTER, PerfKind.QUARTER_MILE)
-            return Records(use, demo = real.isEmpty(), entries = entries, allTime = env)
+            return Records(use, demo = real.isEmpty(), entries = entries, allTime = env, held = held)
         }
     }
 }

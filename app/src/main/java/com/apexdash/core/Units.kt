@@ -89,6 +89,18 @@ object Fmt {
         return "%d:%02d:%02d".f(s / 3600, (s / 60) % 60, s % 60)
     }
 
+    /** Hours and minutes: "1:24". */
+    fun hours(ms: Long): String {
+        val m = ms.coerceAtLeast(0) / 60_000
+        return "%d:%02d".f(m / 60, m % 60)
+    }
+
+    /** Minutes and seconds, for a countdown: "1:24", rounded up so it only reads 0:00 when it's over. */
+    fun countdown(ms: Long): String {
+        val s = (ms.coerceAtLeast(0) + 999) / 1000
+        return "%d:%02d".f(s / 60, s % 60)
+    }
+
     fun g(value: Double): String {
         val v = (abs(value) * 100).roundToInt()
         return "%d.%02d".f(v / 100, v % 100)

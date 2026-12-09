@@ -2,6 +2,7 @@ package com.apexdash.data
 
 import com.apexdash.core.model.PerfKind
 import com.apexdash.core.model.PerfResult
+import com.apexdash.core.perf.TimeSlip
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -13,6 +14,9 @@ data class PerfBook(
     val best: Map<PerfKind, PerfResult> = emptyMap(),
     val last: Map<PerfKind, PerfResult> = emptyMap(),
     val history: List<PerfResult> = emptyList(),
+    /** The last drag-strip slip, and how many there have been. */
+    val slip: TimeSlip? = null,
+    val slips: Int = 0,
 )
 
 /** Best and latest drag-timer results across all drives. Demo results stay in memory only. */
@@ -31,11 +35,18 @@ class PerfStore(private val file: File) {
             PerfKind.SIXTY_ZERO -> result.distanceM < prevBest.distanceM
             else -> result.timeMs < prevBest.timeMs
         }
-        flow.value = PerfBook(
+        flow.value = book.copy(
             best = if (better) book.best + (result.kind to result) else book.best,
             last = book.last + (result.kind to result),
             history = (listOf(result) + book.history).take(60),
         )
+        if (!demo) persist()
+    }
+
+    fun recordSlip(slip: TimeSlip, demo: Boolean) {
+        val flow = if (demo) _demo else _real
+        val n = flow.value.slips + 1
+        flow.value = flow.value.copy(slip = slip.copy(number = n), slips = n)
         if (!demo) persist()
     }
 

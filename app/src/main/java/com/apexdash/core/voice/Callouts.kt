@@ -5,6 +5,8 @@ import com.apexdash.core.UnitSystem
 import com.apexdash.core.f
 import com.apexdash.core.model.PerfKind
 import com.apexdash.core.model.PerfResult
+import com.apexdash.core.road.Bend
+import com.apexdash.core.road.BendShape
 import kotlin.math.abs
 
 /**
@@ -41,6 +43,40 @@ object Callouts {
             else -> "${r.kind.label.replace("–", " to ")}, $secs"
         }
         return text + if (best) ". Best." else "."
+    }
+
+    /**
+     * The next bend, as a rally co-driver would read it: "Left 4. Tightens." or "Hairpin right", and
+     * "into left 3" when another follows straight on. Never a speed: that's the driver's job.
+     */
+    fun bends(told: List<Bend>): String = told.mapIndexed { i, b ->
+        val side = if (b.right) "right" else "left"
+        val call = when {
+            b.hairpin -> "hairpin $side"
+            b.square -> "square $side"
+            else -> "$side ${b.grade}"
+        }
+        val start = if (i == 0) call.replaceFirstChar { it.uppercase() } else "Into $call"
+        val more = when {
+            b.shape == BendShape.TIGHTENS -> ", tightens"
+            b.long -> ", long"
+            else -> ""
+        }
+        "$start$more."
+    }.joinToString(" ")
+
+    fun speedAlarm(limitMps: Double, units: UnitSystem): String = "Over ${Fmt.speed(limitMps, units)}."
+
+    /** "You've been driving 2 hours. Time for a break." or "... 2 and a half hours". */
+    fun breakDue(drivenMs: Long): String {
+        val halves = (drivenMs / 1_800_000.0).toInt().coerceAtLeast(1)
+        val hours = when {
+            halves == 1 -> "half an hour"
+            halves % 2 == 0 -> if (halves == 2) "an hour" else "${halves / 2} hours"
+            halves == 3 -> "an hour and a half"
+            else -> "${halves / 2} and a half hours"
+        }
+        return "You've been driving $hours. Time for a break."
     }
 
     /** "1 23.4" for 1:23.43 (read as "one twenty-three point four"), "58.2" under a minute. */

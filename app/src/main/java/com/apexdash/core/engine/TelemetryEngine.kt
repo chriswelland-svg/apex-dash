@@ -1,9 +1,11 @@
 package com.apexdash.core.engine
 
 import com.apexdash.core.geo.LocalProjection
-import com.apexdash.core.gforce.GStats
 import com.apexdash.core.geo.Vec2
 import com.apexdash.core.geo.haversineM
+import com.apexdash.core.gforce.CornerTracer
+import com.apexdash.core.gforce.GStats
+import com.apexdash.core.gforce.HeldG
 import com.apexdash.core.laps.DeltaTracker
 import com.apexdash.core.laps.GateGeom
 import com.apexdash.core.laps.Gates
@@ -19,14 +21,26 @@ import com.apexdash.core.model.LapSummary
 import com.apexdash.core.model.PerfResult
 import com.apexdash.core.model.Track
 import com.apexdash.core.model.Zone
+import com.apexdash.core.perf.LaunchSensor
 import com.apexdash.core.perf.PerfTimer
 import com.apexdash.core.perf.RollingTimer
+import com.apexdash.core.perf.StartLights
+import com.apexdash.core.physics.CoolDown
 import com.apexdash.core.physics.GpsDynamics
 import com.apexdash.core.physics.ImuAligner
 import com.apexdash.core.physics.ImuCalibration
 import com.apexdash.core.physics.ImuState
+import com.apexdash.core.physics.LevelMark
+import com.apexdash.core.physics.TiltInfo
+import com.apexdash.core.physics.TiltSource
+import com.apexdash.core.physics.TiltTracker
+import com.apexdash.core.physics.WaterCup
 import com.apexdash.core.physics.ZoneClassifier
+import com.apexdash.core.road.CoDriver
+import com.apexdash.core.trip.BreakTimer
+import com.apexdash.core.trip.SpeedAlarm
 import com.apexdash.core.trip.TripComputer
+import kotlin.math.atan
 import kotlin.math.min
 
 /**
@@ -36,12 +50,17 @@ import kotlin.math.min
 class TelemetryEngine(
     settings: Settings = Settings(),
     imuCalibration: ImuCalibration? = null,
+    level: LevelMark? = null,
 ) {
     data class Settings(
         val rollout: Boolean = false,
         val gateWidthM: Double = Gates.DEFAULT_WIDTH_M,
         val autoSectors: Boolean = true,
         val deltaVsAllTime: Boolean = true,
+        /** Say so when the car goes over this; null for no alarm. */
+        val speedAlarmMps: Double? = null,
+        /** Say so when it's time for a break. */
+        val breakAlert: Boolean = false,
     )
 
     private val dynamics = GpsDynamics()
@@ -51,6 +70,18 @@ class TelemetryEngine(
     private val gstats = GStats()
     private val climb = com.apexdash.core.physics.ClimbTracker()
     private val brakeHeat = com.apexdash.core.physics.BrakeHeat()
+    private val held = HeldG()
+    private val cornerTracer = CornerTracer()
+    private val cup = WaterCup()
+    private val coolDown = CoolDown()
+    private val launchSensor = LaunchSensor()
+    private val breaks = BreakTimer()
+    private val speedAlarm = SpeedAlarm()
+    val tilt = TiltTracker(level)
+    val coDriver = CoDriver()
+
+    /** The demo drive has no motion sensor: lean the car the way its G would. */
+    var demoTilt = false
     private val perf = PerfTimer(settings.rollout)
     private val rolling = RollingTimer()
     private val delta = DeltaTracker()
@@ -126,6 +157,14 @@ class TelemetryEngine(
     /** Clears the G screen's maxima, grip shape and corner/braking summaries. */
     fun resetGStats() = gstats.reset()
 
+    /** The most G held this drive, for the log. */
+    fun heldBest(): List<Float> = held.snapshot().best.toList()
+
+    fun refillCup() = cup.refill()
+
+    /** Runs the starting lights, with the first amber in [waitMs]. False unless the car is standing still. */
+    fun runLights(nowMs: Long, waitMs: Long): Boolean = perf.runLights(nowMs + waitMs + 3 * StartLights.AMBER_MS)
+
     /** True during a launch from a stop (its own pop-ups take priority over rolling times). */
     val launchRunning: Boolean get() = perf.phase == PerfTimer.Phase.RUNNING
 
@@ -152,11 +191,9 @@ class TelemetryEngine(
         if (!imuFresh) {
             g = gpsG
             gSource = GSource.GPS
-            pushTrail(fix.elapsedMs, g)
-            gstats.onG(fix.elapsedMs, g, speedMps)
-            trip.onG(gstats.smoothed, speedMps)
-            brakeHeat.onG(fix.elapsedMs, gstats.smoothed.lon, speedMps)
+            onG(fix.elapsedMs)
         }
+        tilt.onFix(fix.elapsedMs, speedMps, headingDeg, imu.forwardAxis)
 
         val dtS = dtMs / 1000.0
         zones.observe(g, speedMps, dtS)
@@ -167,6 +204,11 @@ class TelemetryEngine(
             sessionPerf += r
             events += EngineEvent.Perf(r)
         }
+        perf.takeFinishedSlip()?.let { events += EngineEvent.Slip(it) }
+        settings.speedAlarmMps?.let { if (speedAlarm.onSpeed(speedMps, it)) events += EngineEvent.OverSpeed(it) }
+        if (breaks.onFix(fix.elapsedMs, speedMps) && settings.breakAlert) events += EngineEvent.BreakDue(fix.elapsedMs - breaks.sinceMs!!)
+        coDriver.onFix(fix)
+        for (told in coDriver.drainCalls()) events += EngineEvent.Bends(told)
 
         val f = frame ?: (timer?.projection ?: LocalProjection(fix.lat, fix.lon)).also { frame = it }
         fixes += fix
@@ -183,15 +225,34 @@ class TelemetryEngine(
     fun onImu(sample: ImuSample) {
         val lf = lastFix
         val stationary = lf != null && speedMps < 0.4 && sample.elapsedMs - lf.elapsedMs < 3000
+        tilt.onImu(sample, stationary, imu.forwardAxis)
         val gi = imu.onSample(sample, stationary) ?: return
         imuG = gi
         lastImuMs = sample.elapsedMs
         g = gi
         gSource = GSource.IMU
-        gstats.onG(sample.elapsedMs, gi, speedMps)
-        trip.onG(gstats.smoothed, speedMps)
-        brakeHeat.onG(sample.elapsedMs, gstats.smoothed.lon, speedMps)
-        pushTrail(sample.elapsedMs, gi)
+        when (perf.phase) {
+            PerfTimer.Phase.ARMED -> {
+                launchSensor.onG(sample.elapsedMs, gi.lon)
+                perf.feltLaunchMs = launchSensor.feltMs
+            }
+            PerfTimer.Phase.IDLE -> launchSensor.reset()
+            PerfTimer.Phase.RUNNING -> Unit
+        }
+        onG(sample.elapsedMs)
+    }
+
+    /** A new G reading ([g]): everything that follows it. */
+    private fun onG(tMs: Long) {
+        pushTrail(tMs, g)
+        gstats.onG(tMs, g, speedMps)
+        val s = gstats.smoothed
+        trip.onG(s, speedMps)
+        brakeHeat.onG(tMs, s.lon, speedMps)
+        held.onG(tMs, s.lat, s.lon, speedMps)
+        cornerTracer.onG(tMs, s.lat, s.lon, speedMps)
+        cup.onG(tMs, s.lat, s.lon, speedMps)
+        coolDown.onG(tMs, s.lon, speedMps, climb.gradePct)
     }
 
     val imuCalibration: ImuCalibration? get() = imu.calibration
@@ -376,6 +437,14 @@ class TelemetryEngine(
         trip.reset()
         climb.reset()
         brakeHeat.reset()
+        held.reset()
+        cornerTracer.reset()
+        cup.reset()
+        coolDown.reset()
+        launchSensor.reset()
+        breaks.reset()
+        tilt.reset()
+        coDriver.reset()
         gstats.reset()
         perf.reset()
         rolling.reset()
@@ -411,7 +480,7 @@ class TelemetryEngine(
             recording = recording,
             utcMs = f?.utcMs ?: 0L,
             lap = lapInfo(),
-            perf = PerfInfo(perf.phase, perf.runStartMs?.toLong(), perf.runDistanceM, sessionPerf.toList()),
+            perf = PerfInfo(perf.phase, perf.runStartMs?.toLong(), perf.runDistanceM, sessionPerf.toList(), perf.slip, perf.greenAtMs),
             zone = zone,
             imuState = imu.state,
             pendingGate = pendingGate != null,
@@ -421,7 +490,27 @@ class TelemetryEngine(
             climbMps = climb.climbMps,
             gradePct = climb.gradePct,
             brakeHeat = brakeHeat.level.toFloat(),
+            held = held.snapshot(),
+            corner = cornerTracer.snapshot(),
+            cup = cup.info,
+            tilt = tiltInfo(),
+            cool = coolDown.info,
+            road = coDriver.info,
+            drivingSinceMs = breaks.sinceMs,
         )
+    }
+
+    private fun tiltInfo(): TiltInfo? {
+        val hill = climb.gradePct?.let { Math.toDegrees(atan(it / 100)) }
+        if (demoTilt) {
+            val s = gstats.smoothed
+            return TiltInfo((hill ?: 0.0) + DEMO_SQUAT_DEG * s.lon, -DEMO_LEAN_DEG * s.lat, TiltSource.DEMO)
+        }
+        val pitch = tilt.pitchDeg
+        val roll = tilt.rollDeg
+        if (pitch != null && roll != null) return TiltInfo(pitch, roll, TiltSource.SENSOR)
+        // GPS alone can tell there's a hill, but not a lean.
+        return hill?.let { TiltInfo(it, null, TiltSource.GPS) }
     }
 
     private fun lapInfo(): LapInfo? {
@@ -509,5 +598,9 @@ class TelemetryEngine(
 
     companion object {
         const val TRAIL_MS = 2500L
+
+        /** How far a WRX squats and leans for each G. */
+        private const val DEMO_SQUAT_DEG = 1.8
+        private const val DEMO_LEAN_DEG = 4.6
     }
 }

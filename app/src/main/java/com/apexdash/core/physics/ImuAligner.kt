@@ -67,6 +67,9 @@ class ImuAligner(calibration: ImuCalibration? = null) {
             return ImuCalibration(u.toList(), f.toList())
         }
 
+    /** The car's forwards in the head unit's axes, once it has been learned. */
+    val forwardAxis: DoubleArray? get() = fwd
+
     /** Feed every accelerometer sample. [stationary] comes from GPS speed. Returns car-frame G when READY. */
     fun onSample(s: ImuSample, stationary: Boolean): GVec? {
         if (state == ImuState.UNUSABLE) return null

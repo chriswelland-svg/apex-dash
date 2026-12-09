@@ -7,6 +7,7 @@ import com.apexdash.core.model.SessionMeta
 import com.apexdash.core.storage.Sample
 import com.apexdash.core.storage.SampleCodec
 import com.apexdash.core.trip.TripComputer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
@@ -23,6 +24,10 @@ class SessionStore(private val root: File) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val _sessions = MutableStateFlow<List<SessionMeta>>(emptyList())
     val sessions: StateFlow<List<SessionMeta>> = _sessions
+    private val loaded = CompletableDeferred<Unit>()
+
+    /** Waits for the list to be read at start-up: before that it's empty, which doesn't mean there are no drives. */
+    suspend fun awaitLoaded() = loaded.await()
 
     init {
         root.mkdirs()
@@ -39,9 +44,13 @@ class SessionStore(private val root: File) {
             }
         }
         _sessions.value = loadAll()
+        loaded.complete(Unit)
     }
 
-    fun refresh() = io.execute { _sessions.value = loadAll() }
+    fun refresh() = io.execute {
+        _sessions.value = loadAll()
+        loaded.complete(Unit)
+    }
 
     fun begin(id: String, startElapsedMs: Long, startUtcMs: Long): Recorder = Recorder(id, File(root, id), startElapsedMs, startUtcMs)
 

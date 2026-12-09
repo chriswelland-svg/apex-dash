@@ -29,6 +29,8 @@ class RecordStore(private val file: File, private val sessions: SessionStore) {
     fun start() {
         scope.launch {
             load()
+            // The list is empty until it's been read: going by that would throw every summary away at each start.
+            sessions.awaitLoaded()
             sessions.sessions.collectLatest { update(it) }
         }
     }

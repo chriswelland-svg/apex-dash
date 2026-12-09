@@ -17,6 +17,7 @@ import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.engine.MapModel
 import com.apexdash.core.engine.ReplayModel
 import com.apexdash.core.engine.TelemetryEngine
+import com.apexdash.core.gears.GearFit
 import com.apexdash.core.geo.Vec2
 import com.apexdash.core.model.Fix
 import com.apexdash.core.model.GSource
@@ -24,12 +25,17 @@ import com.apexdash.core.model.GVec
 import com.apexdash.core.model.ImuSample
 import com.apexdash.core.model.PerfKind
 import com.apexdash.core.model.Track
+import com.apexdash.core.perf.StartLights
+import com.apexdash.core.road.RoadLearner
+import com.apexdash.core.road.RoadMemory
+import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.storage.Exporters
 import com.apexdash.core.sun.Sun
+import com.apexdash.core.temp.DeviceTempState
+import com.apexdash.core.trip.SpeedAlarm
+import com.apexdash.core.voice.Callouts
 import com.apexdash.data.AppSettings
 import com.apexdash.data.Exporter
-import com.apexdash.core.voice.Callouts
-import com.apexdash.core.temp.DeviceTempState
 import com.apexdash.data.NightMode
 import com.apexdash.data.SessionStore
 import com.apexdash.data.VoiceMode
@@ -56,6 +62,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlin.random.Random
 
 /** A short pop-up after a lap or a timed run. */
 data class Banner(val id: Long, val title: String, val value: String, val detail: String?, val tone: Tone) {
@@ -75,7 +82,10 @@ class EngineHost(private val app: ApexApp) {
     private val imuSource = ImuSource(app)
     private var demoSource: DemoSource? = null
 
-    var engine = TelemetryEngine(engineSettings(settings), settings.imuCalibration)
+    /** Every widget on the user's pages: some only work (or cost anything) while a page has them. */
+    private var shown: Set<WidgetType> = widgetsIn(settings)
+
+    var engine = TelemetryEngine(engineSettings(settings), settings.imuCalibration, settings.level)
         private set
 
     private val _state = MutableStateFlow(DashState())
@@ -114,6 +124,19 @@ class EngineHost(private val app: ApexApp) {
     private var activeDemo = false
     private var running = false
     private var bannerSeq = 0L
+    private var searchedForGears = false
+
+    /** The demo circuit, so the co-driver knows it from the first corner. */
+    private val demoRoads by lazy {
+        RoadMemory().also { m ->
+            val drive = DemoDrive(rateHz = 1.0, seed = 42)
+            val learner = RoadLearner(m)
+            for (fix in drive.fixes(0L, 0L)) {
+                if (fix.elapsedMs > (DemoDrive.HOLD_S + drive.plan(0).timeAt(drive.circuit.length * 1.1)) * 1000) break
+                learner.onFix(fix)
+            }
+        }
+    }
 
     val imuAvailable: Boolean get() = imuSource.available
 
@@ -127,8 +150,11 @@ class EngineHost(private val app: ApexApp) {
         demoSource = null
         app.sessions.recover()
         applied = settings
+        shown = widgetsIn(settings)
         configureSources(settings)
         scope.launch { app.settings.state.collect { onSettings(it) } }
+        scope.launch { app.roads.roads.collect { updateCoDriver() } }
+        findGears()
         scope.launch {
             while (isActive) {
                 _clock.value = SystemClock.elapsedRealtime()
@@ -166,7 +192,10 @@ class EngineHost(private val app: ApexApp) {
         val prev = applied
         if (s == prev) return
         applied = s
+        shown = widgetsIn(s)
         engine.settings = engineSettings(s)
+        updateCoDriver()
+        findGears()
         if (prev == null || prev.demo != s.demo || prev.demoRateHz != s.demoRateHz || prev.imuEnabled != s.imuEnabled) {
             configureSources(s)
         } else {
@@ -179,10 +208,12 @@ class EngineHost(private val app: ApexApp) {
         gps.stop()
         imuSource.stop()
         demoSource?.stop()
-        engine = TelemetryEngine(engineSettings(s), s.imuCalibration)
+        engine = TelemetryEngine(engineSettings(s), s.imuCalibration, s.level)
+        engine.demoTilt = s.demo
         lastFixElapsed = null
         stillSince = null
         activeDemo = s.demo
+        updateCoDriver()
         if (s.demo) {
             val ds = demoSource ?: DemoSource(scope).also { demoSource = it }
             gpsStatus = GpsStatus.SEARCHING
@@ -209,7 +240,35 @@ class EngineHost(private val app: ApexApp) {
         gateWidthM = s.gateWidthM,
         autoSectors = true,
         deltaVsAllTime = s.deltaVsAllTime,
+        speedAlarmMps = s.speedAlarmMps.takeIf { WidgetType.SPEED_ALARM in widgetsIn(s) },
+        breakAlert = WidgetType.BREAK_TIME in widgetsIn(s),
     )
+
+    private fun widgetsIn(s: AppSettings): Set<WidgetType> = s.customProfiles.flatMapTo(HashSet()) { p -> p.widgets.map { it.type } }
+
+    /** Gives the co-driver its roads while a page has it. Until one does, no roads are read or remembered. */
+    private fun updateCoDriver() {
+        val co = engine.coDriver
+        co.on = WidgetType.CO_DRIVER in shown
+        if (!co.on) return
+        if (!activeDemo) app.roads.start()
+        co.saved = if (activeDemo) demoRoads else app.roads.roads.value
+    }
+
+    /** Logs imported before GEAR LADDER came along can teach it too: looks through them once, newest first. */
+    private fun findGears() {
+        if (searchedForGears || settings.gearing != null || WidgetType.GEAR_LADDER !in shown) return
+        searchedForGears = true
+        scope.launch {
+            val found = withContext(Dispatchers.IO) {
+                app.sessions.awaitLoaded()
+                app.sessions.sessions.value.filter { it.apLog != null }.take(MAX_GEAR_LOGS).firstNotNullOfOrNull { m ->
+                    app.sessions.apLog(m.id)?.let { GearFit.learn(it.log, it.import.speedScale, it.import.fileName, it.import.importedUtc) }
+                }
+            }
+            if (found != null && settings.gearing == null) app.settings.update { it.copy(gearing = found) }
+        }
+    }
 
     // ------------------------------------------------------------------ live data
 
@@ -305,6 +364,13 @@ class EngineHost(private val app: ApexApp) {
                     showBanner(title, value, detail, if (isBest) Banner.Tone.BEST else Banner.Tone.NEUTRAL)
                     if (settings.voice == VoiceMode.ALL) app.voice.say(Callouts.perf(r, isBest, units))
                 }
+                is EngineEvent.Slip -> app.perf.recordSlip(e.slip, activeDemo)
+                is EngineEvent.Bends -> if (settings.coDriverVoice) app.voice.say(Callouts.bends(e.told))
+                is EngineEvent.OverSpeed -> if (settings.voice != VoiceMode.OFF) app.voice.say(Callouts.speedAlarm(e.limitMps, settings.units))
+                is EngineEvent.BreakDue -> {
+                    showBanner("TIME FOR A BREAK", Fmt.hours(e.drivenMs), "DRIVING", Banner.Tone.NEUTRAL)
+                    if (settings.voice != VoiceMode.OFF) app.voice.say(Callouts.breakDue(e.drivenMs))
+                }
             }
         }
     }
@@ -380,6 +446,7 @@ class EngineHost(private val app: ApexApp) {
             gpsHz = engine.gpsHz,
             demo = sessionDemo,
             inProgress = inProgress,
+            held = engine.heldBest(),
         )
     }
 
@@ -418,8 +485,7 @@ class EngineHost(private val app: ApexApp) {
 
     /** Reads the head unit's temperature while a page shows it, and stops when none does. */
     private fun updateDeviceTemp(now: Long) {
-        val shown = settings.customProfiles.any { p -> p.widgets.any { it.type == WidgetType.DEVICE_TEMP } }
-        if (shown) deviceTempSource.poll(now) else deviceTempSource.stop()
+        if (WidgetType.DEVICE_TEMP in shown) deviceTempSource.poll(now) else deviceTempSource.stop()
     }
 
     private fun autoDetect(f: Fix) {
@@ -434,6 +500,9 @@ class EngineHost(private val app: ApexApp) {
     }
 
     private fun persistImu() {
+        if (activeDemo) return
+        val level = engine.tilt.mark
+        if (level != null && level != settings.level) app.settings.update { it.copy(level = level) }
         val c = engine.imuCalibration ?: return
         if (c != settings.imuCalibration) app.settings.update { it.copy(imuCalibration = c) }
     }
@@ -494,9 +563,46 @@ class EngineHost(private val app: ApexApp) {
         app.voice.say(Callouts.greeting(settings.greetName))
     }
 
+    /** WATER CUP's REFILL. */
+    fun refillCup() {
+        engine.refillCup()
+        publish(force = true)
+    }
+
+    /** TIMESLIP's LIGHTS: the first amber comes on after a wait you can't learn. */
+    fun runLights() {
+        val wait = Random.nextLong(StartLights.MIN_WAIT_MS, StartLights.MAX_WAIT_MS)
+        if (!engine.runLights(SystemClock.elapsedRealtime(), wait)) showMessage("Stop on the line first, then run the lights.")
+        publish(force = true)
+    }
+
+    /** TILT's SET LEVEL. */
+    fun setLevel() {
+        if (engine.tilt.setLevel()) {
+            persistImu()
+            showMessage("That's level now.")
+        } else {
+            showMessage("Park somewhere flat for a couple of seconds first.")
+        }
+        publish(force = true)
+    }
+
+    /** CO-DRIVER's voice, on or off. */
+    fun toggleCoDriverVoice() {
+        app.settings.update { it.copy(coDriverVoice = !it.coDriverVoice) }
+        if (settings.coDriverVoice) app.voice.say("Co-driver ready.")
+    }
+
+    /** GEAR LADDER's red line: round the usual ones. */
+    fun stepRedline() = app.settings.update { s -> s.copy(redlineRpm = REDLINES.firstOrNull { it > s.redlineRpm } ?: REDLINES.first()) }
+
+    /** SPEED ALARM's + and -: to the next 5 mph or 10 km/h. */
+    fun stepSpeedAlarm(up: Boolean) = app.settings.update { it.copy(speedAlarmMps = SpeedAlarm.step(it.speedAlarmMps, up, it.units)) }
+
     fun recalibrateImu() {
         engine.imu.forget()
-        app.settings.update { it.copy(imuCalibration = null) }
+        engine.tilt.forget()
+        app.settings.update { it.copy(imuCalibration = null, level = null) }
         showMessage("Motion sensor reset. Park on level ground for a few seconds.")
     }
 
@@ -544,7 +650,10 @@ class EngineHost(private val app: ApexApp) {
         val meta = model.meta.copy(apLog = name)
         app.sessions.saveMeta(meta)
         val overlay = ApOverlay(log, import)
-        showMessage("Accessport log lined up: ${overlay.roles.size} readings.")
+        // A log that shows at least as many gears as the last one that did is the better teacher.
+        val gears = GearFit.learn(log, fit.speedScale, name, import.importedUtc)?.takeIf { it.measured >= (settings.gearing?.measured ?: 0) }
+        if (gears != null) app.settings.update { it.copy(gearing = gears) }
+        showMessage("Accessport log lined up: ${overlay.roles.size} readings." + if (gears != null) " GEAR LADDER has your gears." else "")
         ReplayModel(meta, samples, model.projection, model.path, model.lapRanges, model.gates, overlay)
     }
 
@@ -637,6 +746,8 @@ class EngineHost(private val app: ApexApp) {
         const val MIN_KEEP_M = 300.0
         const val BANNER_MS = 4_500L
         const val MAX_AP_BYTES = 20 * 1024 * 1024 // ~2 hours of a typical Accessport log
+        private const val MAX_GEAR_LOGS = 8
+        private val REDLINES = listOf(6_000, 6_500, 6_800, 7_000, 7_200, 7_500, 8_000)
         private val ID_FORMAT = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
     }
 }

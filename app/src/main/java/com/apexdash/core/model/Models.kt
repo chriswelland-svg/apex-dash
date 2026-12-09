@@ -126,4 +126,6 @@ data class SessionMeta(
     val inProgress: Boolean = false,
     /** File name of an attached Accessport datalog, if one was imported. */
     val apLog: String? = null,
+    /** The most G held for each of HeldG.SECONDS, measured live; empty for drives from before 1.9. */
+    val held: List<Float> = emptyList(),
 )
