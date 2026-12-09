@@ -470,6 +470,53 @@ class DriveDataTest {
 
     // ------------------------------------------------------------------ all of it together
 
+    /** Wild GPS and sensor readings, gaps, clocks that go backwards, buttons pressed at the wrong moment: the gauges must stay sane. */
+    @Test(timeout = 60_000) fun theEngineSurvivesNonsense() {
+        for (seed in 0L until 40L) {
+            val r = Random(seed)
+            val e = TelemetryEngine(TelemetryEngine.Settings(rollout = r.nextBoolean(), speedAlarmMps = 20.0, breakAlert = true))
+            e.coDriver.on = r.nextBoolean()
+            var t = 1_000L
+            var v = 0.0
+            var h = 0.0
+            var x = 0.0
+            var y = 0.0
+            for (i in 0 until 6_000) {
+                t += when (r.nextInt(400)) {
+                    0 -> 90_000L
+                    1 -> -500L
+                    2 -> 0L
+                    else -> 20L
+                }
+                val g = { r.nextGaussian() * if (r.nextInt(300) == 0) 60.0 else 1.5 }
+                e.onImu(ImuSample(t, g(), 9.5 + g(), 2.0 + g()))
+                if (i % 50 == 0) {
+                    v = if (r.nextInt(6) == 0) 0.0 else (v + r.nextGaussian() * 6).coerceIn(0.0, 70.0)
+                    h += r.nextGaussian() * 30
+                    x += sin(Math.toRadians(h)) * v
+                    y += cos(Math.toRadians(h)) * v
+                    e.onFix(Fix(t, t, 40 + y / 111_000, -111 + x / 84_000, if (r.nextBoolean()) r.nextDouble() * 3000 else null,
+                        if (r.nextInt(9) == 0) null else v, if (r.nextInt(5) == 0) null else (h % 360 + 360) % 360, r.nextDouble() * 40, 7))
+                }
+                when (r.nextInt(900)) {
+                    0 -> e.runLights(t, 1_500)
+                    1 -> e.refillCup()
+                    2 -> e.tilt.setLevel()
+                    3 -> e.resetSession()
+                }
+                e.drainEvents()
+                if (i % 10 != 0) continue
+                val s = e.dashState(GpsInfo(), true)
+                assertTrue(s.cup.level in 0f..1f)
+                assertTrue(s.held.best.all { it.isFinite() && it in 0f..2f } && s.held.now.all { it.isFinite() })
+                for (k in 1 until s.held.best.size) assertTrue(s.held.best[k] <= s.held.best[k - 1] + 1e-4f)
+                s.corner?.let { c -> assertTrue(c.count <= c.lat.size && c.peakG.isFinite() && c.coastS >= 0 && (c.trail ?: 0f) in 0f..1f) }
+                s.tilt?.let { assertTrue((it.pitchDeg ?: 0.0).isFinite() && abs(it.rollDeg ?: 0.0) <= 90) }
+                s.cool.coolAtMs?.let { assertTrue(it <= t + 91_000) }
+            }
+        }
+    }
+
     @Test fun theDemoDriveFillsEveryGauge() {
         val e = TelemetryEngine(TelemetryEngine.Settings(speedAlarmMps = 40.0, breakAlert = true))
         e.demoTilt = true
