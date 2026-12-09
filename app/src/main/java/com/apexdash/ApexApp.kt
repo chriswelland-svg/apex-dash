@@ -3,6 +3,7 @@ package com.apexdash
 import android.app.Application
 import com.apexdash.data.PerfStore
 import com.apexdash.data.RecordStore
+import com.apexdash.data.RoadStore
 import com.apexdash.data.SessionStore
 import com.apexdash.data.SettingsStore
 import com.apexdash.data.TrackStore
@@ -21,6 +22,8 @@ class ApexApp : Application() {
         private set
     lateinit var records: RecordStore
         private set
+    lateinit var roads: RoadStore
+        private set
     lateinit var voice: Voice
         private set
     lateinit var host: EngineHost
@@ -33,6 +36,7 @@ class ApexApp : Application() {
         tracks = TrackStore(File(filesDir, "tracks"))
         perf = PerfStore(File(filesDir, "perf.json"))
         records = RecordStore(File(filesDir, "records.json"), sessions)
+        roads = RoadStore(File(filesDir, "roads.bin"), sessions)
         host = EngineHost(this)
         voice = Voice(this) { host.showMessage("No voice engine on this head unit. Install Google Speech Services to hear callouts.") }
         records.start()

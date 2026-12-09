@@ -194,7 +194,7 @@ fun SetupScreen(
         }
         confirm?.let { what ->
             val (title, body) = when {
-                what == "drives" -> "Delete all drives?" to "Every recorded drive and its laps is removed from the head unit. Saved tracks stay. This can't be undone."
+                what == "drives" -> "Delete all drives?" to "Every recorded drive and its laps is removed from the head unit, with the roads CO-DRIVER learned from them. Saved tracks stay. This can't be undone."
                 what == "perf" -> "Reset drag timer bests?" to "Your best 0-60, quarter mile and braking results are cleared."
                 else -> "Delete this track?" to "Its start/finish line and best lap are removed. Drives that used it keep their lap times."
             }

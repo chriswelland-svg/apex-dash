@@ -21,9 +21,16 @@ import com.apexdash.core.engine.GpsInfo
 import com.apexdash.core.engine.GpsStatus
 import com.apexdash.core.engine.ReplayModel
 import com.apexdash.core.engine.TelemetryEngine
+import com.apexdash.core.gears.Gearing
 import com.apexdash.core.gforce.GStats
+import com.apexdash.core.gforce.HeldG
 import com.apexdash.core.model.SessionMeta
+import com.apexdash.core.physics.CupInfo
 import com.apexdash.core.physics.GpsDynamics
+import com.apexdash.core.physics.TiltInfo
+import com.apexdash.core.physics.TiltSource
+import com.apexdash.core.road.RoadLearner
+import com.apexdash.core.road.RoadMemory
 import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.storage.Sample
 import com.apexdash.core.sun.Sun
@@ -70,6 +77,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import java.util.TimeZone
+import kotlin.math.ln
 
 /** Renders every screen with data produced by the real engine driving the simulated circuit. */
 class ScreenshotTest {
@@ -86,8 +94,9 @@ class ScreenshotTest {
     private val crossings = drive.crossingTimes(0)
     private val start = 1_000_000L
 
-    private fun engineAt(seconds: Double, withTrack: Boolean): TelemetryEngine {
+    private fun engineAt(seconds: Double, withTrack: Boolean, setUp: (TelemetryEngine) -> Unit = {}): TelemetryEngine {
         val e = TelemetryEngine()
+        setUp(e)
         if (withTrack) e.setTrack(drive.track)
         for (fix in drive.fixes(start, 1_764_345_600_000L)) {
             if (fix.elapsedMs - start > seconds * 1000) break
@@ -142,7 +151,8 @@ class ScreenshotTest {
         fun drive(id: String, daysAgo: Int, corner: Double, brake: Double, accel: Double): DriveSummary {
             val t = nowUtc - daysAgo * day
             return DriveSummary(id, t, demo = false, samples = 3000, envelope = List(GStats.BINS) { 0.7f }, peakCombined = maxOf(corner, brake),
-                corner = GSpot(corner, 0, t, 21.0, right = true), brake = GSpot(brake, 0, t, 27.0), accel = GSpot(accel, 0, t, 6.0))
+                corner = GSpot(corner, 0, t, 21.0, right = true), brake = GSpot(brake, 0, t, 27.0), accel = GSpot(accel, 0, t, 6.0),
+                held = HeldG.SECONDS.map { (corner * (1.02 - 0.17 * ln(it.toDouble()) - 0.004 * it * it)).toFloat() })
         }
         return Records.of(listOf(drive("a", 41, 0.86, 0.97, 0.36), drive("b", 12, 0.93, 0.81, 0.44)))
     }
@@ -153,7 +163,8 @@ class ScreenshotTest {
         e.sessionPerf.forEach { r ->
             book = book.copy(best = book.best + (r.kind to r), last = book.last + (r.kind to r), history = listOf(r) + book.history)
         }
-        return book
+        val slip = stateOf(e).perf.slip
+        return if (slip?.threeThirtyFt == null) book else book.copy(slip = slip.copy(number = 12), slips = 12)
     }
 
     /**
@@ -166,20 +177,28 @@ class ScreenshotTest {
         editing: Boolean = false,
         selected: Int? = null,
         library: WidgetCategory? = null,
+        libraryFrom: Int = 0,
         night: Boolean = false,
         ignition: Ignition = Ignition.OFF,
         units: UnitSystem = UnitSystem.IMPERIAL,
         deviceTemp: DeviceTempState = DeviceTempState(DeviceTemp(41.6, TempSource.CHIP), searched = true),
         seconds: Double = midLapSeconds,
+        gearing: Gearing? = Gearing.DEMO,
+        knowsTheRoad: Boolean = true,
+        voice: Boolean = false,
         tweak: (DashState) -> DashState = { it },
     ) {
-        val e = engineAt(seconds, withTrack = true)
+        val e = engineAt(seconds, withTrack = true) {
+            it.demoTilt = true
+            it.coDriver.on = true
+            it.coDriver.saved = if (knowsTheRoad) circuitRoads else RoadMemory()
+        }
         val s = tweak(stateOf(e))
         val clock = MutableStateFlow(e.lastFix!!.elapsedMs + 400)
         val ctx = WidgetContext(
             s, units, true, clock, LedMode.G_LOAD, 67.0,
             map = e.mapModel(), records = pastRecords(e.lastFix!!.utcMs), perf = perfOf(e), odometer = Odometer(6_552_300.0, 37),
-            deviceTemp = deviceTemp,
+            deviceTemp = deviceTemp, gearing = gearing, coDriverVoice = voice,
         ) {}
         val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
             { EditRail(profile.name, canUndo = true, onAdd = {}, onUndo = {}, onRename = {}, onReset = {}, onDone = {}) }
@@ -187,7 +206,7 @@ class ScreenshotTest {
         paparazzi.snapshot {
             Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night, ignition = ignition,
                 profileIndex = DriveProfiles.indexOf(allProfiles, profile.id), railContent = rail,
-                overlay = { if (library != null) WidgetLibrary(ctx, onPick = {}, onClose = {}, initial = library) }) {
+                overlay = { if (library != null) WidgetLibrary(ctx, onPick = {}, onClose = {}, initial = library, startAt = libraryFrom) }) {
                 CustomProfilePage(profile, ctx, editing, selected, onSelect = {}, onLayout = {}, onHold = {})
             }
         }
@@ -211,6 +230,73 @@ class ScreenshotTest {
     }
     @Test fun customEditingRally() = customShot(Skins.Rally, CustomLayouts.CRUISE, editing = true, selected = 2)
     @Test fun widgetLibrary() = customShot(Skins.Motorsport, CustomLayouts.TRACK, editing = true, library = WidgetCategory.G_FORCE)
+
+    /** One lap of the circuit, as the co-driver would have learned it on an earlier drive. */
+    private val circuitRoads by lazy {
+        RoadMemory().also { m ->
+            val before = DemoDrive(rateHz = 1.0, seed = 42)
+            val learner = RoadLearner(m)
+            for (fix in before.fixes(0L, 0L)) {
+                if (fix.elapsedMs > (DemoDrive.HOLD_S + before.plan(0).timeAt(before.circuit.length * 1.1)) * 1000) break
+                learner.onFix(fix)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 1.9: what other dashes could tell you
+
+    private val dataPage = page(
+        "DATA",
+        at(WidgetType.CO_DRIVER, 0, 0, 5, 3), at(WidgetType.HELD_G, 5, 0, 4, 3), at(WidgetType.WATER_CUP, 9, 0, 3, 3),
+        at(WidgetType.CORNER_SHAPE, 0, 3, 4, 3), at(WidgetType.TILT, 4, 3, 4, 3), at(WidgetType.GEAR_LADDER, 8, 3, 4, 3),
+    )
+
+    private val carPage = page(
+        "CAR",
+        at(WidgetType.TIMESLIP, 0, 0, 5, 4), at(WidgetType.TURBO_TIMER, 5, 0, 4, 2), at(WidgetType.SPEED_ALARM, 9, 0, 3, 2),
+        at(WidgetType.BREAK_TIME, 5, 2, 4, 2), at(WidgetType.TURBO_TIMER, 9, 2, 3, 2),
+        at(WidgetType.SPEED_ALARM, 0, 4, 5, 2), at(WidgetType.GEAR_LADDER, 5, 4, 4, 2), at(WidgetType.BREAK_TIME, 9, 4, 3, 1), at(WidgetType.BREAK_TIME, 9, 5),
+    )
+
+    private val dataSmall = page(
+        "DATA SMALL",
+        at(WidgetType.CO_DRIVER, 0, 0), at(WidgetType.HELD_G, 3, 0), at(WidgetType.CORNER_SHAPE, 6, 0), at(WidgetType.TILT, 9, 0),
+        at(WidgetType.GEAR_LADDER, 0, 2), at(WidgetType.WATER_CUP, 3, 2), at(WidgetType.TURBO_TIMER, 5, 2), at(WidgetType.SPEED_ALARM, 7, 2),
+        at(WidgetType.TIMESLIP, 9, 2), at(WidgetType.HELD_G, 0, 4, 5, 2), at(WidgetType.CORNER_SHAPE, 5, 4, 4, 2), at(WidgetType.BREAK_TIME, 9, 5),
+    )
+
+    private val dataBig = page("DATA BIG", at(WidgetType.CO_DRIVER, 0, 0, 7, 6), at(WidgetType.CORNER_SHAPE, 7, 0, 5, 6))
+    private val dataTall = page("DATA TALL", at(WidgetType.TILT, 0, 0, 3, 6), at(WidgetType.WATER_CUP, 3, 0, 5, 6), at(WidgetType.TIMESLIP, 8, 0, 4, 6))
+
+    /** A couple of hours into a drive, with the cup knocked about a bit. */
+    private fun lateOn(s: DashState) = s.copy(cup = CupInfo(0.68f, 9), drivingSinceMs = start - 126 * 60_000L)
+
+    @Test fun data() = pageShot(Skins.Rally, dataPage, voice = true)
+    @Test fun dataLeftMotorsport() = pageShot(Skins.Motorsport, dataPage, seconds = leftCorner, tweak = ::lateOn)
+    @Test fun dataBrakingGt() = pageShot(Skins.Gt, dataPage, seconds = hardBraking) { it.copy(cup = CupInfo(0.91f, 3, spilling = true)) }
+    @Test fun dataRetro() = pageShot(Skins.Retro, dataPage, seconds = rightCorner)
+    @Test fun dataNightEndurance() = pageShot(Skins.Endurance, dataPage, night = true, seconds = leftCorner)
+    @Test fun dataIgnition() = pageShot(Skins.Motorsport, dataPage, seconds = 3.0, ignition = Ignition(0.9f, 0.36f))
+    @Test fun dataMetric() = pageShot(Skins.Endurance, dataPage, units = UnitSystem.METRIC)
+    /** Parked somewhere new, with no motion sensor and no Accessport log: what each says until it has something to show. */
+    @Test fun dataNothingYet() = pageShot(Skins.Motorsport, dataPage, seconds = 3.0, gearing = null, knowsTheRoad = false) { it.copy(tilt = null) }
+    /** On the move on a road it doesn't know, with the hill from GPS. */
+    @Test fun dataNewRoad() = pageShot(Skins.Rally, dataPage, seconds = 40.0, gearing = null, knowsTheRoad = false) { it.copy(tilt = TiltInfo(4.2, null, TiltSource.GPS)) }
+    @Test fun dataSmallest() = pageShot(Skins.Motorsport, dataSmall, seconds = leftCorner)
+    @Test fun dataSmallestGt() = pageShot(Skins.Gt, dataSmall)
+    @Test fun dataBig() = pageShot(Skins.Motorsport, dataBig, seconds = rightCorner)
+    @Test fun dataTallRally() = pageShot(Skins.Rally, dataTall, seconds = rightCorner, tweak = ::lateOn)
+    @Test fun car() = pageShot(Skins.Motorsport, carPage, tweak = ::lateOn)
+    @Test fun carGt() = pageShot(Skins.Gt, carPage)
+    @Test fun carRetroNight() = pageShot(Skins.Retro, carPage, night = true, tweak = ::lateOn)
+    /** The ends of the picker's tabs, where the new ones are: parked, with no log and nothing known, as you'd first see them. */
+    @Test fun widgetLibraryNewG() = pageShot(Skins.Rally, dataPage, editing = true, library = WidgetCategory.G_FORCE, libraryFrom = 16, knowsTheRoad = false, gearing = null)
+    @Test fun widgetLibraryNewGauges() = pageShot(Skins.Motorsport, dataPage, editing = true, library = WidgetCategory.GAUGES, libraryFrom = 12, seconds = 3.0, knowsTheRoad = false, gearing = null)
+
+    /** Seven seconds into a run. */
+    @Test fun carRunning() = pageShot(Skins.Endurance, carPage, seconds = DemoDrive.HOLD_S + 7)
+    /** On the line with the second amber lit. */
+    @Test fun carLights() = pageShot(Skins.Rally, carPage, seconds = 4.0) { it.copy(perf = it.perf.copy(greenAtMs = start + 4_000 + 400 + 900)) }
 
     // ---------------------------------------------------------------- 1.6: more widgets
 

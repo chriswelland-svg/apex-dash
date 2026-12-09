@@ -1,9 +1,12 @@
 package com.apexdash.data
 
 import android.content.Context
+import com.apexdash.core.MPH_TO_MPS
 import com.apexdash.core.UnitSystem
+import com.apexdash.core.gears.Gearing
 import com.apexdash.core.laps.Gates
 import com.apexdash.core.physics.ImuCalibration
+import com.apexdash.core.physics.LevelMark
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -56,6 +59,15 @@ data class AppSettings(
     val profileSwipe: Boolean = true,
     /** The user's own layouts (TRACK DAY and CRUISE to start with). */
     val customProfiles: List<CustomProfile> = CustomLayouts.defaults(),
+    /** CO-DRIVER reads the bends out as well as showing them. */
+    val coDriverVoice: Boolean = false,
+    /** What level looks like to the motion sensor, for TILT. */
+    val level: LevelMark? = null,
+    /** The car's gears, learned from an Accessport log, and where its red line starts, for GEAR LADDER. */
+    val gearing: Gearing? = null,
+    val redlineRpm: Int = 6_500,
+    /** SPEED ALARM's limit. The alarm is only on while a page has the widget. */
+    val speedAlarmMps: Double = 80 * MPH_TO_MPS,
 )
 
 class SettingsStore(context: Context) {

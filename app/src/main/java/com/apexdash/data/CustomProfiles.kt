@@ -101,10 +101,25 @@ enum class WidgetType(
     WARP("WARP", "Streaks of light flying past your speed", WidgetCategory.GAUGES, 3, 2, 4, 3),
     SPOOL("SPOOL", "Turbo wheel driven by acceleration", WidgetCategory.GAUGES, 2, 2, 3, 3),
     BRAKE_GLOW("BRAKE GLOW", "Brake disc that heats up (estimated)", WidgetCategory.GAUGES, 2, 2, 3, 3),
+
+    // 1.9: what other dashes could tell you that this one couldn't
+    HELD_G("HELD G", "The most G you've kept up, by seconds", WidgetCategory.G_FORCE, 3, 2, 4, 3),
+    CORNER_SHAPE("CORNER SHAPE", "How you braked, turned and got out", WidgetCategory.G_FORCE, 3, 2, 4, 3),
+    WATER_CUP("WATER CUP", "How smooth you are: don't spill it", WidgetCategory.G_FORCE, 2, 2, 3, 3),
+    CO_DRIVER("CO-DRIVER", "The next bend, on roads you've driven", WidgetCategory.GAUGES, 3, 2, 4, 3),
+    TILT("TILT", "Nose up or down, leaning left or right", WidgetCategory.GAUGES, 3, 2, 4, 3),
+    GEAR_LADDER("GEAR LADDER", "Your RPM in every gear at this speed", WidgetCategory.GAUGES, 3, 2, 4, 3),
+    TURBO_TIMER("TURBO TIMER", "Cool-down time before you switch off", WidgetCategory.GAUGES, 2, 2, 3, 2),
+    TIMESLIP("TIMESLIP", "Start lights, reaction and every split", WidgetCategory.TIMERS, 3, 3, 4, 3),
+    SPEED_ALARM("SPEED ALARM", "Speaks up when you go over a set speed", WidgetCategory.EVERYDAY, 2, 2, 3, 2),
+    BREAK_TIME("BREAK TIME", "How long since you last had a break", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
     ;
 
     /** False for retired widgets, which the picker leaves out. */
     val offered: Boolean get() = this != MUSIC
+
+    /** Came with this version: the picker says so, since new ones go at the end of their tab. */
+    val isNew: Boolean get() = ordinal >= HELD_G.ordinal
 
     companion object {
         /** What the picker shows under [category], in order. */

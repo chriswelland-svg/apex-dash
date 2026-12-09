@@ -37,6 +37,20 @@ class PerfTimer(var rollout: Boolean = false) {
     private var prevSpeed = 0.0
     private val hit = HashSet<PerfKind>()
 
+    /** When the motion sensor felt the car move off, if there is one: far sharper than working it out from GPS speed. */
+    var feltLaunchMs: Double? = null
+
+    /** When the starting lights go green, if they've been run. */
+    var greenAtMs: Long? = null
+        private set
+
+    /** The drag-strip slip for this run as it fills in, then for the last run. */
+    var slip: TimeSlip? = null
+        private set
+    private var lastSlip: TimeSlip? = null
+    private var slipOn = false
+    private var finishedSlip: TimeSlip? = null
+
     private var brakeActive = false
     private var brakeStartMs = 0.0
     private var brakeDistM = 0.0
@@ -50,7 +64,23 @@ class PerfTimer(var rollout: Boolean = false) {
         stillSince = null
         brakeActive = false
         hit.clear()
+        feltLaunchMs = null
+        greenAtMs = null
+        slip = null
+        lastSlip = null
+        slipOn = false
+        finishedSlip = null
     }
+
+    /** Starts the lights: green at [greenAtMs]. Only from a standstill. */
+    fun runLights(greenAtMs: Long): Boolean {
+        if (phase == Phase.RUNNING || prevSpeed >= STILL_MPS) return false
+        this.greenAtMs = greenAtMs
+        return true
+    }
+
+    /** A slip that has just been finished, once. */
+    fun takeFinishedSlip(): TimeSlip? = finishedSlip.also { finishedSlip = null }
 
     fun onFix(fix: Fix, speedMps: Double, gpsHz: Double): List<PerfResult> {
         val p = prev
@@ -106,18 +136,29 @@ class PerfTimer(var rollout: Boolean = false) {
         } else {
             stillSince = null
         }
+        greenAtMs?.let { if (phase != Phase.RUNNING && t > it + StartLights.STAY_MS) greenAtMs = null }
 
         when (phase) {
             Phase.ARMED -> if (v >= MOVE_MPS) {
                 val aGuess = max((v - pv) / dt, 1.0)
                 launchAccel = aGuess
                 launchMs = (t - v / aGuess * 1000.0).coerceIn(lastStillMs.toDouble(), t.toDouble())
+                // GPS speed can lag the car a little, so it may have felt it go just before the last still fix.
+                val felt = feltLaunchMs?.takeIf { it >= lastStillMs - FELT_EARLY_MS && it < t }
+                if (felt != null) {
+                    launchMs = felt
+                    launchAccel = max(v / ((t - felt) / 1000.0), 1.0)
+                }
                 runDistanceM = v / 2.0 * (t - launchMs) / 1000.0
-                refinePending = true
+                refinePending = felt == null
                 peakSpeed = v
                 hit.clear()
                 phase = Phase.RUNNING
                 runStartMs = startWithRollout()
+                lastSlip = slip
+                slip = TimeSlip(utcMs = fix.utcMs, sharp = felt != null)
+                slipOn = true
+                timeReaction()
                 checkTargets(p, pv, fix, v, 0.0, out, gpsHz, firstInterval = true)
             }
             Phase.RUNNING -> {
@@ -129,6 +170,7 @@ class PerfTimer(var rollout: Boolean = false) {
                         launchMs = (p.elapsedMs - pv / a * 1000.0).coerceIn(lastStillMs.toDouble(), p.elapsedMs.toDouble())
                         runDistanceM = pv / 2.0 * (p.elapsedMs - launchMs) / 1000.0
                         runStartMs = startWithRollout()
+                        timeReaction()
                     }
                 }
                 val d0 = runDistanceM
@@ -171,20 +213,61 @@ class PerfTimer(var rollout: Boolean = false) {
         for ((kind, distance) in DISTANCE_TARGETS) {
             val goal = distance + distanceOffset()
             if (kind in hit || d0 >= goal || d1 < goal) continue
-            val a = (v - v0) / dt
-            val s = goal - d0
-            val tau = if (abs(a) < 1e-6) s / max(v0, 0.1) else {
-                val disc = v0 * v0 + 2 * a * s
-                if (disc < 0) dt * (s / (d1 - d0)) else (-v0 + sqrt(disc)) / a
-            }.coerceIn(0.0, dt)
+            val tau = timeTo(goal - d0, v0, v, dt, d1 - d0)
             hit += kind
-            out += PerfResult(kind, (t0 + tau * 1000.0 - start).toLong(), distance, v0 + a * tau, fix.utcMs, gpsHz)
+            out += PerfResult(kind, (t0 + tau * 1000.0 - start).toLong(), distance, v0 + (v - v0) / dt * tau, fix.utcMs, gpsHz)
+        }
+        for ((i, distance) in SLIP_MARKS.withIndex()) {
+            val goal = distance + distanceOffset()
+            if (!slipOn || d0 >= goal || d1 < goal) continue
+            val tau = timeTo(goal - d0, v0, v, dt, d1 - d0)
+            mark(i, (t0 + tau * 1000.0 - start).toLong(), v0 + (v - v0) / dt * tau)
+        }
+    }
+
+    /** Seconds to cover [s] metres of an interval that goes steadily from [v0] to [v] in [dt] and covers [all]. */
+    private fun timeTo(s: Double, v0: Double, v: Double, dt: Double, all: Double): Double {
+        val a = (v - v0) / dt
+        return if (abs(a) < 1e-6) s / max(v0, 0.1) else {
+            val disc = v0 * v0 + 2 * a * s
+            if (disc < 0) dt * (s / all) else (-v0 + sqrt(disc)) / a
+        }.coerceIn(0.0, dt)
+    }
+
+    private fun timeReaction() {
+        val green = greenAtMs ?: return
+        val start = runStartMs ?: return
+        slip = slip?.copy(reactionMs = (start - green).toLong())
+    }
+
+    private fun mark(i: Int, ms: Long, speed: Double) {
+        val s = slip ?: return
+        slip = when (i) {
+            0 -> {
+                if (ms > DRIVING_OFF_MS && s.reactionMs == null) {
+                    // Just driving off, not a run: the last real slip goes back up.
+                    slipOn = false
+                    lastSlip
+                } else {
+                    s.copy(sixtyFt = ms)
+                }
+            }
+            1 -> s.copy(threeThirtyFt = ms)
+            2 -> s.copy(eighth = ms, eighthMps = speed)
+            3 -> s.copy(thousandFt = ms)
+            else -> s.copy(quarter = ms, quarterMps = speed)
         }
     }
 
     private fun endRun() {
         phase = Phase.IDLE
         runStartMs = null
+        greenAtMs = null
+        feltLaunchMs = null
+        if (!slipOn) return
+        slipOn = false
+        // Worth keeping if it got going, or if the lights were run.
+        if (slip?.threeThirtyFt != null || slip?.reactionMs != null) finishedSlip = slip else slip = lastSlip
     }
 
     companion object {
@@ -198,6 +281,10 @@ class PerfTimer(var rollout: Boolean = false) {
         const val ROLLOUT_M = 0.3048        // drag-strip 1-ft rollout
         val SIXTY_MPS = 60 * MPH_TO_MPS
         private const val LAUNCH_KINDS = 5
+        private const val FELT_EARLY_MS = 800.0
+
+        /** Sixty feet slower than this is pulling away from the lights in traffic. */
+        const val DRIVING_OFF_MS = 3_600L
 
         val SPEED_TARGETS = listOf(
             PerfKind.ZERO_30 to 30 * MPH_TO_MPS,
@@ -208,5 +295,8 @@ class PerfTimer(var rollout: Boolean = false) {
             PerfKind.EIGHTH_MILE to M_PER_MILE / 8,
             PerfKind.QUARTER_MILE to M_PER_MILE / 4,
         )
+
+        /** The slip's lines, in metres: 60 ft, 330 ft, 1/8 mile, 1000 ft and 1/4 mile. */
+        private val SLIP_MARKS = doubleArrayOf(60 * 0.3048, 330 * 0.3048, M_PER_MILE / 8, 1000 * 0.3048, M_PER_MILE / 4)
     }
 }

@@ -66,7 +66,7 @@ can be renamed and reset to its starting layout).
 - **Resizing:** the selected widget has an orange grip in its bottom-right corner. The widget
   redraws at each new size as you pull. A neighbour in the way stops it at the nearest size that
   fits.
-- **Widgets:** 52 (45 in 1.6, TEMPERATURE in 1.7, six moving gauges in 1.8), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
+- **Widgets:** 62 (45 in 1.6, TEMPERATURE in 1.7, six moving gauges in 1.8, ten in 1.9), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
   They're made from the built-in screens' own tiles so a custom page matches them exactly. Number
   widgets size their digits to the slot (as tall as it allows, with any line under them kept whole,
   unless they'd run out of width, and sized for their widest value so they don't jump). Richer tiles (pedal meters, steering, G graph,
@@ -110,6 +110,13 @@ can be renamed and reset to its starting layout).
   air; the car's own reading only reaches it through a CAN adapter that other apps can't read.
   Sensors are only used while a page has the widget. The choosing and unit handling
   (`DeviceTemps`) are plain Kotlin with tests.
+- **1.9's widgets** are only in the picker: no built-in screen or starting layout has one, and the ones that need
+  work in the background (CO-DRIVER, SPEED ALARM, BREAK TIME) only do it while a page has them.
+  - *Buttons:* a widget's one setting is a small button in its title row (VOICE, LIGHTS, REFILL, SET LEVEL, RED), so nothing
+    was added to Setup. LIGHTS and SET LEVEL only show while the car is still.
+  - *CO-DRIVER's road* is drawn from the remembered headings, not positions, so it's a smooth ribbon however rough the GPS was.
+    Between fixes the car carries on along it at its last speed and eases on to each new fix (`RoadGlide`).
+  - *In the picker* CO-DRIVER and GEAR LADDER show an example if they have nothing of their own to show yet.
 - **The catalogue** is an enum (`WidgetType`) whose entries are never renamed or removed, since
   saved pages store widgets by name and an unknown name would fail the whole settings file. A
   retired widget stays in the enum, hidden from the picker, and is swapped on load: 1.6 turned
@@ -237,6 +244,10 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
                                 |  GStats        -> peak hold, grip shape, corners, braking, trace
                                 |  ClimbTracker  -> climb rate, road gradient
                                 |  BrakeHeat     -> how hot the brakes look (estimated)
+                                |  CoDriver      -> bends ahead, on roads it remembers
+                                |  HeldG         -> the most G kept up, by how long
+                                |  CornerTracer  -> the G's path through a corner
+                                |  WaterCup, CoolDown, TiltTracker, BreakTimer, SpeedAlarm
                                 |  TripComputer  -> distance, times, peaks
                                 v
         EngineHost (Android): drive start/stop, storage, tracks, pop-ups, night mode
@@ -258,6 +269,38 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
   are least-squares slopes over the last 12 s: altitude against time, and against distance
   driven. The gradient waits for 40 m of road, and both are labelled approximate.
 
+- **Co-driver**: every road you've driven is kept as a web of points about 8 m apart or more, each with its heading and the point
+  that follows (`RoadMemory`, `roads.bin`, about 11 bytes a point).
+  - *Learning* (`RoadLearner`): a drive is followed along the roads already known, and only new stretches are added, so a
+    commute is stored once. Leaving a known road marks a fork. A wander to the side that comes back (another lane, GPS bouncing
+    off a canyon wall) is thrown away. Each direction is its own road, and turning round starts a new one: joined on, the way back
+    would be a hairpin that isn't there the next time you drive on past.
+  - *Finding the car* (`RoadTracker`): two fixes in a row have to agree with a remembered road (within 14 m and 22 deg), so a
+    crossing or a road alongside doesn't count. Then it follows that road.
+  - *Bends* (`BendFinder`): the heading is read every 5 m, smoothed over 10 m either way, and its rate of change is the curve. A
+    bend is graded by the radius it drives like: its tightest 15 m, plus what you gain by using 1.5 m of your lane, which
+    straightens a kink but not a hairpin. The steps (20, 40, 70, 115, 190, 350 m) are evenly spaced in comfortable speed.
+  - *Checked* on 40 made-up mountain roads with 400 bends, learned on one drive and called on another with a few metres of GPS
+    error each time: none missed or called the wrong way, 4% one grade out.
+  - *Calling*: about 6 s ahead, if at the speed you're doing the bend would take more than 0.14 G. One that wouldn't is looked at again
+    on every fix until it's 2 s off, so speeding up towards a bend still gets it called, and a gentle bend can't hide a sharp one after it.
+  - It stops at a fork. Just past one, the ways out start close together, so it shows nothing further until a fix fits one closely
+    (within 10 m and 15 deg) or the car is 45 m on. It says nothing about speed.
+- **Held G**: for each length of time, the highest G the car never dropped below for that long. Best-ever comes from saved drives.
+  Those from before 1.9 are worked out from their recorded points, once a second, so they can flatter a little next to a motion sensor.
+- **Water cup**: two damped springs (the same as LIQUID G's) driven by the G. A steady lean counts for 55% and the swing on top in
+  full, so it's sudden changes that spill. It starts to at half a G and holds a little more as it empties.
+- **Tilt**: at rest the sensor reads gravity. On the move it reads the car's acceleration too, so GPS's version of that is taken off, a second
+  at a time. Level is the average of the places you stop, or wherever you last tapped SET LEVEL. GPS takes a second or so to see the car
+  move off, so the last 1.5 s of each stop are left out (they may hold the pull-away), and so is where a drive starts. The motion
+  sensor's own sense of up, for G-force, holds back the same way: a hard launch taken for gravity would tip it 20 degrees.
+- **Turbo timer**: power per kilogram from acceleration, gradient, drag and rolling resistance. Anything over 25 W/kg heats the turbo,
+  and it cools with a 60 s time constant. Flat out it asks for 90 s.
+- **Gears** (`GearFit`): in gear, engine speed over road speed is a constant for each gear, so a log bunches up around one value per gear.
+  Gears the log doesn't use are filled in if the ones it does match a WRX five-speed's steps to within 1.6%, and are marked with a ~.
+- **Time slip**: the same clock as the drag timer. With a motion sensor the launch is timed from the push it feels, which also sharpens
+  the drag timer. From GPS alone the reaction time only shows tenths.
+
 ## 4. Accuracy you can expect
 
 | | Built-in GPS (1 Hz) | 10 Hz+ Bluetooth GPS |
@@ -271,9 +314,9 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
 
 ```
 app/src/main/java/com/apexdash/
-  core/        pure Kotlin, unit-tested: geo, model, physics, motion, gforce, laps, perf, trip, sun, storage, sim, engine, aplog,
+  core/        pure Kotlin, unit-tested: geo, model, physics, motion, gforce, road, gears, laps, perf, trip, sun, storage, sim, engine, aplog,
                analysis (corners, lap compare, records), voice (callout wording)
-  data/        settings, sessions, tracks, drag results, export
+  data/        settings, sessions, tracks, drag results, remembered roads, export
   sensors/     GPS, accelerometer, demo source
   service/     EngineHost (orchestration) + foreground TelemetryService
   ui/          theme + skins, components (LED bar, G circle, dials, compass, map, sectors), screens + widgets
@@ -285,4 +328,5 @@ app/src/test/  engine tests against simulator ground truth + Paparazzi screensho
 1. Native Bluetooth GPS: NMEA over SPP (Garmin GLO 2, XGPS160, Qstarz) and RaceBox Mini BLE (25 Hz + IMU).
 2. Optional live engine data from an OBD-II BLE dongle (boost, RPM, coolant, throttle, gear) shown as extra tiles. Needs a splitter while the Accessport is plugged in. (Accessport logs can already be added after a drive.)
 3. Reorder and hide profiles, more than two custom profiles.
-4. Track rename, compare against the all-time best lap from an earlier session, auto-launch when the head unit wakes, a floating G meter over Maps.
+4. Offline speed limits from a map file, and bends on roads you haven't driven yet from the same map.
+5. Track rename, compare against the all-time best lap from an earlier session, auto-launch when the head unit wakes, a floating G meter over Maps.

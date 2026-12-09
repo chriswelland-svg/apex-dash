@@ -26,22 +26,23 @@ import com.apexdash.ui.screens.ConfirmDialog
 import com.apexdash.ui.screens.CustomProfilePage
 import com.apexdash.ui.screens.DashScaffold
 import com.apexdash.ui.screens.DriveProfileTab
-import com.apexdash.ui.screens.EditRail
-import com.apexdash.ui.screens.RenameDialog
-import com.apexdash.ui.screens.WidgetContext
-import com.apexdash.ui.screens.WidgetLibrary
 import com.apexdash.ui.screens.DriveScreen
 import com.apexdash.ui.screens.DrivingScreen
+import com.apexdash.ui.screens.EditRail
 import com.apexdash.ui.screens.GScreen
 import com.apexdash.ui.screens.LogScreen
 import com.apexdash.ui.screens.Odometer
 import com.apexdash.ui.screens.ProfileMenu
+import com.apexdash.ui.screens.RenameDialog
 import com.apexdash.ui.screens.SessionDetailScreen
 import com.apexdash.ui.screens.SetupActions
 import com.apexdash.ui.screens.SetupScreen
 import com.apexdash.ui.screens.Tab
 import com.apexdash.ui.screens.TimersScreen
 import com.apexdash.ui.screens.TrackScreen
+import com.apexdash.ui.screens.WidgetActions
+import com.apexdash.ui.screens.WidgetContext
+import com.apexdash.ui.screens.WidgetLibrary
 import com.apexdash.ui.theme.ApexTheme
 import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.Skins
@@ -167,11 +168,15 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
         val real = sessions.filter { !it.inProgress && !it.demo }
         Odometer(real.sumOf { it.distanceM }, real.size)
     }
+    val widgetActions = remember(host) {
+        WidgetActions(host::refillCup, host::runLights, host::setLevel, host::toggleCoDriverVoice, host::stepRedline, host::stepSpeedAlarm)
+    }
     val widgetCtx = WidgetContext(
         state, units, settings.gHold, host.clock,
         ledMode = settings.ledMode, ledMaxSpeedMps = settings.ledMaxSpeedMps,
         map = map, records = records, perf = if (state.demo) perfDemo else perfReal, odometer = odometer, deviceTemp = deviceTemp,
-        onResetG = host::resetGStats,
+        gearing = settings.gearing, redlineRpm = settings.redlineRpm, coDriverVoice = settings.coDriverVoice, speedAlarmMps = settings.speedAlarmMps,
+        actions = widgetActions, onResetG = host::resetGStats,
     )
     val editingNow = editingId
     val editRail: (@Composable ColumnScope.() -> Unit)? = if (editingNow == null) null else {
@@ -345,7 +350,7 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                             actions = SetupActions(
                                 update = app.settings::update,
                                 deleteTrack = host::deleteTrack,
-                                deleteAllDrives = { app.sessions.deleteAll() },
+                                deleteAllDrives = host::deleteAllSessions,
                                 resetDragBests = { app.perf.clear() },
                                 recalibrateImu = host::recalibrateImu,
                                 exit = onExit,
