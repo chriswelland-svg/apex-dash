@@ -31,11 +31,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
@@ -47,6 +48,7 @@ import com.apexdash.core.UnitSystem
 import com.apexdash.core.motion.RoadGlide
 import com.apexdash.core.motion.headingAt
 import com.apexdash.core.physics.TiltSource
+import com.apexdash.core.physics.tiltDrawn
 import com.apexdash.core.road.Bend
 import com.apexdash.core.road.BendFinder
 import com.apexdash.core.road.BendShape
@@ -54,7 +56,6 @@ import com.apexdash.core.road.RoadAhead
 import com.apexdash.core.road.RoadInfo
 import com.apexdash.core.road.Stretch
 import com.apexdash.ui.components.DText
-import com.apexdash.ui.components.GlowPen
 import com.apexdash.ui.components.HSpace
 import com.apexdash.ui.components.Numeric
 import com.apexdash.ui.components.Tile
@@ -65,9 +66,7 @@ import com.apexdash.ui.components.rememberMotion
 import com.apexdash.ui.theme.LocalDims
 import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
-import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.Palette
-import com.apexdash.ui.theme.TileStyle
 import com.apexdash.ui.theme.u
 import kotlin.math.PI
 import kotlin.math.abs
@@ -379,13 +378,18 @@ private val SampleRoad: RoadAhead by lazy {
 
 // ---------------------------------------------------------------------------------------- tilt
 
-/** The car side on (forwards, up) and from behind (across, up), in metres. */
+/** The car side on (backwards to forwards, up) and from behind (across, up), in metres. */
 private val SIDE_ON = floatArrayOf(
     -2.2f, 0.36f, -2.25f, 0.8f, -2.1f, 1.0f, -1.5f, 1.05f, -0.75f, 1.42f, 0.2f, 1.42f, 0.98f, 1.0f, 2.02f, 0.82f, 2.22f, 0.55f, 2.15f, 0.36f,
 )
+private val SIDE_WINDOW = floatArrayOf(-1.32f, 1.08f, -0.7f, 1.34f, 0.16f, 1.34f, 0.78f, 1.04f)
 private val FROM_BEHIND = floatArrayOf(
     -0.84f, 0.32f, -0.88f, 0.75f, -0.8f, 1.0f, -0.56f, 1.42f, 0.56f, 1.42f, 0.8f, 1.0f, 0.88f, 0.75f, 0.84f, 0.32f,
 )
+private val REAR_WINDOW = floatArrayOf(-0.68f, 1.04f, -0.5f, 1.34f, 0.5f, 1.34f, 0.68f, 1.04f)
+
+/** Real tilts, in degrees, that get a mark beside the picture: 10 and 20 longer. */
+private val TILT_MARKS = floatArrayOf(2f, 5f, 10f, 15f, 20f, 30f)
 
 /**
  * How the car is sitting: nose up or down, and leaning left or right, as an off-roader's display shows it.
@@ -414,10 +418,10 @@ internal fun TiltWidget(ctx: WidgetContext, modifier: Modifier) {
             val tall = maxHeight.value > maxWidth.value * 1.15f
             val ms = if (sensor) 220 else 900
             val pitch: @Composable (Modifier) -> Unit = { m ->
-                TiltDial(t?.pitchDeg, side = true, if ((t?.pitchDeg ?: 0.0) > 0) "NOSE UP" else "NOSE DOWN", "WAITING", ms, m)
+                TiltView(t?.pitchDeg, side = true, if ((t?.pitchDeg ?: 0.0) > 0) "NOSE UP" else "NOSE DOWN", "WAITING", ms, m)
             }
             val roll: @Composable (Modifier) -> Unit = { m ->
-                TiltDial(t?.rollDeg, side = false, if ((t?.rollDeg ?: 0.0) > 0) "LEANS RIGHT" else "LEANS LEFT", "NO SENSOR", ms, m)
+                TiltView(t?.rollDeg, side = false, if ((t?.rollDeg ?: 0.0) > 0) "LEANS RIGHT" else "LEANS LEFT", "NO SENSOR", ms, m)
             }
             if (tall) {
                 Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.u)) {
@@ -434,98 +438,132 @@ internal fun TiltWidget(ctx: WidgetContext, modifier: Modifier) {
     }
 }
 
-/** [angle] in degrees: anticlockwise side on (nose up), clockwise from behind (leaning right). */
+/**
+ * One half of TILT: the car side on (nose up or down) or from behind (leaning), standing on its slope
+ * across a dashed level line. It's drawn steeper than it is ([tiltDrawn]) so that a degree or two
+ * shows, and an arc at each end sweeps from level to the slope against marks that read true. Under
+ * it, the real angle to a tenth of a degree. [angle] is in degrees, nose up or leaning right positive.
+ */
 @Composable
-private fun TiltDial(angle: Double?, side: Boolean, word: String, missing: String, ms: Int, modifier: Modifier) {
+private fun TiltView(angle: Double?, side: Boolean, word: String, missing: String, ms: Int, modifier: Modifier) {
     val p = LocalPalette.current
-    val skin = LocalSkin.current
-    // Only read while drawing, so the dial turns without being laid out again.
+    // Only read while drawing, so the picture turns without being laid out again.
     val settling = animateFloatAsState(angle?.toFloat() ?: 0f, tween(ms, easing = LinearOutSlowInEasing), label = "tilt")
     val ign = LocalIgnition.current
-    val degrees = angle?.let { abs(it).roundToInt() }
-    val color = when {
-        degrees == null -> p.faint
-        degrees >= 30 -> p.red
-        degrees >= 20 -> p.amber
-        else -> p.text
+    val tenths = angle?.let { (abs(it) * 10).roundToInt() }
+    val warn = when {
+        tenths == null -> null
+        tenths >= 300 -> p.red
+        tenths >= 200 -> p.amber
+        else -> null
     }
     val unit = 1.u
-    val pen = remember { GlowPen() }
+    val body = remember { Path() }
     BoxWithConstraints(modifier) {
         val d = LocalDims.current
         val wU = maxWidth.value / d.scale
         val hU = maxHeight.value / d.scale
         val box = lineBox()
         val small = min((hU * 0.075f).coerceIn(12f, 19f), wU / ("LEANS RIGHT".length * 0.62f)).coerceAtLeast(11f)
-        val number = (hU * 0.2f).coerceIn(24f, 74f)
+        val number = min((hU * 0.2f).coerceIn(24f, 74f), wU * 0.9f / 2.3f)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Canvas(Modifier.weight(1f).fillMaxWidth()) {
                 val u = unit.toPx()
-                val r = (size.minDimension / 2 - 12 * u).coerceAtLeast(4 * u)
-                val mid = center
-                val shown = settling.value + ign.level * 16f * sin(ign.phase * TURN) // the start-up sweep rocks the car
-                val turn = if (side) -shown else shown
-                if (skin.tileStyle == TileStyle.BEVEL) {
-                    drawCircle(Brush.radialGradient(listOf(p.tileHi, p.tile), mid, r), r, mid)
-                } else {
-                    drawCircle(if (skin.sunray) p.dialFace else lerp(p.tile, Color.Black, 0.3f), r, mid)
-                }
-                // Marks every ten degrees either side of level.
-                for (i in -3..3) for (half in 0..1) {
-                    val a = (i * 10 + half * 180) * PI.toFloat() / 180
-                    val way = Offset(cos(a), sin(a))
-                    drawLine(if (i == 0) p.text else p.label, mid + way * (r + 3 * u), mid + way * (r + (if (i == 0) 12 else 8) * u), (if (i == 0) 3f else 1.6f) * u)
-                }
-                val round = Path().apply { addOval(Rect(mid, r - u)) }
-                val z = r * 2 * (if (side) 0.185f else 0.31f)
-                val ground = r * 0.34f
-                clipPath(round) {
+                val r = min(size.width / 2 - 13 * u, size.height * 0.42f / 0.68f).coerceAtLeast(8 * u)
+                val mid = Offset(size.width / 2, size.height * 0.56f)
+                val drawn = tiltDrawn(settling.value) + ign.level * 26f * sin(ign.phase * TURN) // the start-up sweep rocks the car
+                val turn = if (side) -drawn else drawn
+                val known = angle != null || ign.level > 0f
+                val ground = if (known) warn ?: p.accent else p.faint
+                val ink = if (known) p.text else p.faint
+                clipRect {
+                    // Level: a dashed line straight across, with marks either side of it at each end.
+                    drawLine(p.label, Offset(0f, mid.y), Offset(size.width, mid.y), 1.4f * u, alpha = 0.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * u, 5 * u)))
+                    for (end in 0..1) {
+                        val out = if (end == 0) 1f else -1f
+                        fun at(deg: Float, from: Float, to: Float): Pair<Offset, Offset> {
+                            val a = deg * PI.toFloat() / 180
+                            val way = Offset(out * cos(a), -sin(a))
+                            return (mid + way * (r + from)) to (mid + way * (r + to))
+                        }
+                        val (a0, b0) = at(0f, -4 * u, 12 * u)
+                        drawLine(p.text, a0, b0, 2.4f * u, alpha = if (known) 1f else 0.5f)
+                        for (m in TILT_MARKS) for (sign in -1..1 step 2) {
+                            val major = m == 10f || m == 20f
+                            val (a, b) = at(sign * tiltDrawn(m), 4 * u, (if (major) 11 else 8) * u)
+                            drawLine(p.label, a, b, (if (major) 1.8f else 1.2f) * u, alpha = 0.85f)
+                        }
+                    }
+
+                    // The slope, fading away under it, and the car on it.
                     rotate(turn, mid) {
+                        val deep = r * 0.6f
+                        drawRect(
+                            Brush.verticalGradient(listOf(ground.copy(alpha = 0.3f), ground.copy(alpha = 0f)), mid.y, mid.y + deep),
+                            Offset(mid.x - r, mid.y), Size(2 * r, deep),
+                        )
+                        drawLine(ground, Offset(mid.x - r - 12 * u, mid.y), Offset(mid.x + r + 12 * u, mid.y), 2.6f * u)
                         translate(mid.x, mid.y) {
-                            val road = if (angle == null) p.faint else p.accent
-                            drawRect(road, Offset(-r * 1.5f, ground), Size(r * 3, r * 2), alpha = 0.16f)
-                            drawLine(road, Offset(-r * 1.5f, ground), Offset(r * 1.5f, ground), 2.4f * u)
-                            val shape = if (side) SIDE_ON else FROM_BEHIND
-                            val n = shape.size / 2
-                            val line = if (angle == null) p.faint else p.text
-                            pen.lines(this, FloatArray(n * 4) { k ->
-                                val i = (k / 4 + if (k % 4 >= 2) 1 else 0) % n
-                                if (k % 2 == 0) shape[i * 2] * z else ground - shape[i * 2 + 1] * z
-                            }, n * 4, line, max(1.6f * u, r * 0.03f))
+                            val z = if (side) r * 1.5f / 4.47f else r * 1.0f / 1.76f
+                            val line = max(1.6f * u, r * 0.024f)
+                            val dark = lerp(p.tile, Color.Black, 0.35f)
+                            fun outline(shape: FloatArray, close: Boolean = true) {
+                                body.rewind()
+                                for (i in 0 until shape.size / 2) {
+                                    val x = shape[i * 2] * z
+                                    val y = -shape[i * 2 + 1] * z
+                                    if (i == 0) body.moveTo(x, y) else body.lineTo(x, y)
+                                }
+                                if (close) body.close()
+                            }
+                            outline(if (side) SIDE_ON else FROM_BEHIND)
+                            drawPath(body, dark)
+                            drawPath(body, ink, style = Stroke(line, join = StrokeJoin.Round))
+                            outline(if (side) SIDE_WINDOW else REAR_WINDOW, close = false)
+                            drawPath(body, ink, alpha = 0.55f, style = Stroke(line * 0.8f, join = StrokeJoin.Round))
+                            val lamp = if (known) p.red else p.faint
                             if (side) {
                                 for (x in floatArrayOf(-1.3f, 1.35f)) {
-                                    drawCircle(lerp(p.tile, Color.Black, 0.4f), 0.33f * z, Offset(x * z, ground - 0.33f * z))
-                                    drawCircle(if (angle == null) p.faint else p.label, 0.33f * z, Offset(x * z, ground - 0.33f * z), style = Stroke(max(1.6f * u, r * 0.035f)))
+                                    val hub = Offset(x * z, -0.33f * z)
+                                    drawCircle(dark, 0.33f * z, hub)
+                                    drawCircle(if (known) p.label else p.faint, 0.33f * z, hub, style = Stroke(line))
+                                    drawCircle(if (known) p.label else p.faint, 0.12f * z, hub)
                                 }
+                                // Which way it faces: a tail light at the back, a headlight at the front.
+                                drawLine(lamp, Offset(-2.2f * z, -0.92f * z), Offset(-2.18f * z, -0.74f * z), line * 1.8f, StrokeCap.Round)
+                                drawLine(if (known) p.amber else p.faint, Offset(2.08f * z, -0.66f * z), Offset(2.16f * z, -0.6f * z), line * 1.8f, StrokeCap.Round)
                             } else {
                                 for (x in floatArrayOf(-0.68f, 0.68f)) {
-                                    drawRect(if (angle == null) p.faint else p.label, Offset((x - 0.12f) * z, ground - 0.34f * z), Size(0.24f * z, 0.34f * z))
-                                    drawRect(if (angle == null) p.faint else p.red, Offset((x * 0.9f - 0.16f) * z, ground - 0.9f * z), Size(0.32f * z, 0.13f * z))
+                                    drawRect(if (known) p.label else p.faint, Offset((x - 0.12f) * z, -0.34f * z), Size(0.24f * z, 0.34f * z))
+                                    drawRect(lamp, Offset((x * 0.92f - 0.15f) * z, -0.9f * z), Size(0.3f * z, 0.12f * z))
                                 }
                             }
                         }
                     }
-                }
-                drawCircle(p.label, r, mid, alpha = 0.45f, style = Stroke(1.6f * u))
-                if (angle != null) for (half in 0..1) {
-                    val a = (turn + half * 180) * PI.toFloat() / 180
-                    drawLine(p.accent, mid + Offset(cos(a), sin(a)) * (r - 1 * u), mid + Offset(cos(a), sin(a)) * (r + 10 * u), 5 * u, StrokeCap.Round)
+
+                    // From level to the slope, at each end.
+                    if (known) for (start in floatArrayOf(0f, 180f)) {
+                        drawArc(ground, start, turn, useCenter = false, topLeft = mid - Offset(r, r), size = Size(2 * r, 2 * r), style = Stroke(6 * u))
+                    }
                 }
             }
             VSpace(2f)
             Row(verticalAlignment = Alignment.Top) {
-                Numeric(degrees?.toString() ?: "—", box.capNumber(number, hU, hU * 0.45f), color = color)
-                if (degrees != null) DText("°", number * 0.56f, color = p.label, weight = FontWeight.SemiBold)
+                Numeric(tenths?.let(::tiltText) ?: "—", box.capNumber(number, hU, hU * 0.45f), color = warn ?: if (tenths == null) p.faint else p.text)
+                if (tenths != null) DText("°", number * 0.56f, color = p.label, weight = FontWeight.SemiBold)
             }
             VSpace(2f)
             DText(
                 when {
-                    degrees == null -> missing
-                    degrees == 0 -> "LEVEL"
+                    tenths == null -> missing
+                    tenths < 5 -> "LEVEL"
                     else -> word
                 },
-                small, color = if (degrees == null) p.label else p.accent, weight = FontWeight.Bold, tracking = 0.04f, align = TextAlign.Center,
+                small, color = if (tenths == null) p.label else p.accent, weight = FontWeight.Bold, tracking = 0.04f, align = TextAlign.Center,
             )
         }
     }
 }
+
+/** A tilt to a tenth of a degree up to 10°, and to the degree from there. */
+private fun tiltText(tenths: Int): String = if (tenths < 100) "${tenths / 10}.${tenths % 10}" else "${(tenths + 5) / 10}"

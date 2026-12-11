@@ -21,6 +21,7 @@ import com.apexdash.core.physics.ImuCalibration
 import com.apexdash.core.physics.TiltSource
 import com.apexdash.core.physics.TiltTracker
 import com.apexdash.core.physics.WaterCup
+import com.apexdash.core.physics.tiltDrawn
 import com.apexdash.core.road.Bend
 import com.apexdash.core.road.BendShape
 import com.apexdash.core.road.RoadMemory
@@ -324,6 +325,14 @@ class DriveDataTest {
         assertEquals(6.0, tilt.pitchDeg!!, 1.2)
         assertEquals(-2.0, tilt.rollDeg!!, 1.2)
         assertTrue("set by hand, so stops don't move it", tilt.mark!!.byHand)
+    }
+
+    @Test fun aDegreeOfTiltIsDrawnSteepEnoughToSee() {
+        assertEquals(0f, tiltDrawn(0f), 0f)
+        assertTrue("1 degree looks like ${tiltDrawn(1f)}", tiltDrawn(1f) >= 4f)
+        assertEquals(-tiltDrawn(5f), tiltDrawn(-5f), 0f)
+        for (i in 0 until 64) assertTrue("steeper is always drawn steeper", tiltDrawn(i + 1f) > tiltDrawn(i.toFloat()))
+        assertTrue("the steepest it can read still fits: ${tiltDrawn(64f)}", tiltDrawn(64f) < 45f)
     }
 
     // ------------------------------------------------------------------ gears
