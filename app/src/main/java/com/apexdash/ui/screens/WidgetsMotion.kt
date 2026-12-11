@@ -55,6 +55,7 @@ import com.apexdash.ui.components.VSpace
 import com.apexdash.ui.components.dashStyle
 import com.apexdash.ui.components.eachFrame
 import com.apexdash.ui.components.heat
+import com.apexdash.ui.components.loadColor
 import com.apexdash.ui.components.rememberMotion
 import com.apexdash.ui.theme.LocalDims
 import com.apexdash.ui.theme.LocalIgnition
@@ -239,9 +240,10 @@ private fun totalG(ctx: WidgetContext): String {
 
 /**
  * A glowing wireframe car that leans, dives and squats with the G on it, over four patches that
- * swell and heat up as the weight moves onto each tyre. The brake lights come on when you brake.
- * A bar under the word shows braking and acceleration: red to the left, green to the right, as
- * the pedals sit.
+ * swell and change colour as the weight moves onto each tyre: green when even, through amber to red
+ * as it gets heavier, and shrinking to blue as it gets lighter. The brake lights come on when you
+ * brake. A bar under the word shows braking and acceleration: red to the left, green to the right,
+ * as the pedals sit.
  */
 @Composable
 internal fun WeightShiftWidget(ctx: WidgetContext, modifier: Modifier) {
@@ -289,8 +291,9 @@ private class WeightScene(start: Ride) {
 
     /**
      * Braking fills the bar left from the zero mark in the middle, in red; accelerating fills it right,
-     * in green. Each half is full just where the car stops diving (a G of braking) or squatting
-     * ([SQUAT_FULL]), with a notch at every quarter of the way. The start-up sweep fills both ways.
+     * in green. Each half is full just where the car stops diving ([WireCar.DIVE_FULL]) or squatting
+     * ([WireCar.SQUAT_FULL]), with a notch at every quarter of the way. It's to scale, unlike the car,
+     * so it can be read. The start-up sweep fills both ways.
      */
     fun drawBar(scope: DrawScope, p: Palette) = with(scope) {
         val w = size.width
@@ -299,8 +302,8 @@ private class WeightScene(start: Ride) {
         val top = (h - thick) / 2
         val zero = w / 2
         val g = lon.value
-        val braking = max((-g / DIVE_FULL).coerceIn(0f, 1f), sweep) * zero
-        val accel = max((g / SQUAT_FULL).coerceIn(0f, 1f), sweep) * zero
+        val braking = max((-g / WireCar.DIVE_FULL).coerceIn(0f, 1f), sweep) * zero
+        val accel = max((g / WireCar.SQUAT_FULL).coerceIn(0f, 1f), sweep) * zero
         // A soft glow round the lit part, then the bar itself, cut to a rounded track.
         if (braking > 1f) drawRoundRect(p.red, Offset(zero - braking - top, 0f), Size(braking + top, h), CornerRadius(h / 2), alpha = 0.22f)
         if (accel > 1f) drawRoundRect(p.green, Offset(zero, 0f), Size(accel + top, h), CornerRadius(h / 2), alpha = 0.22f)
@@ -322,12 +325,12 @@ private class WeightScene(start: Ride) {
     fun draw(scope: DrawScope, p: Palette, neon: Color) = with(scope) {
         val m = min(size.width / (2 * WireCar.REACH_X), size.height / (WireCar.REACH_UP + WireCar.REACH_DOWN))
         val top = (size.height - m * (WireCar.REACH_UP + WireCar.REACH_DOWN)) / 2
-        car.pose((lat.value + rock).coerceIn(-1.2f, 1.2f), lon.value.coerceIn(-DIVE_FULL, SQUAT_FULL), wheel, 0.6f + 0.1f * sin(sway), m, size.width / 2, top + m * WireCar.REACH_UP)
+        car.pose((lat.value + rock).coerceIn(-1.2f, 1.2f), lon.value.coerceIn(-WireCar.DIVE_FULL, WireCar.SQUAT_FULL), wheel, 0.6f + 0.1f * sin(sway), m, size.width / 2, top + m * WireCar.REACH_UP)
         val line = (m * 0.027f).coerceAtLeast(1.2f)
         val n = WireCar.PATCH_POINTS
         for (i in 0 until 4) {
-            val load = car.loads[i]
-            val hot = heat(neon, p.amber, p.red, (load - 1f) / 0.75f)
+            val shift = car.shift[i]
+            val hot = loadColor(p.blue, p.green, p.amber, p.red, shift)
             patch.rewind()
             for (k in 0 until n) {
                 val x = car.patches[(i * n + k) * 2]
@@ -335,8 +338,8 @@ private class WeightScene(start: Ride) {
                 if (k == 0) patch.moveTo(x, y) else patch.lineTo(x, y)
             }
             patch.close()
-            drawPath(patch, hot, alpha = (0.1f + 0.2f * load).coerceIn(0.05f, 0.5f))
-            val edge = (0.2f + 0.45f * load).coerceIn(0.2f, 1f)
+            drawPath(patch, hot, alpha = 0.26f + 0.16f * shift)
+            val edge = 0.7f + 0.3f * shift
             drawPath(patch, hot, 0.1f * edge, Stroke(line * 6f, join = StrokeJoin.Round))
             drawPath(patch, hot, 0.22f * edge, Stroke(line * 2.9f, join = StrokeJoin.Round))
             drawPath(patch, hot, edge, Stroke(line * 1.2f, join = StrokeJoin.Round))
@@ -345,12 +348,6 @@ private class WeightScene(start: Ride) {
         pen.lines(this, car.body, car.body.size, neon, line)
         val braking = (-lon.value * 1.4f).coerceIn(0f, 1f)
         pen.lines(this, car.brakeLights, car.brakeLights.size, p.red, line * (1.4f + 2.2f * braking), 0.35f + 0.65f * braking)
-    }
-
-    private companion object {
-        /** The G of braking that dives the car (and fills the bar) all the way, and of accelerating that squats it. */
-        const val DIVE_FULL = 1f
-        const val SQUAT_FULL = 0.6f
     }
 }
 

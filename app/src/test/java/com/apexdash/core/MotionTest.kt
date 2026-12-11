@@ -24,6 +24,7 @@ import com.apexdash.core.road.Stretch
 import com.apexdash.core.sim.DemoDrive
 import com.apexdash.core.sun.Sun
 import com.apexdash.ui.components.heat
+import com.apexdash.ui.components.loadColor
 import com.apexdash.ui.theme.Skins
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -33,6 +34,7 @@ import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -206,6 +208,49 @@ class MotionTest {
         }
         assertEquals(0.0, lean(0f), 0.01)
         assertTrue("leans ${lean(0.9f)}", lean(0.9f) < -0.03 && lean(-0.9f) > 0.03)
+    }
+
+    @Test fun aGentleGAlreadyMovesTheCarAndItsTyres() {
+        // Twice as far as a straight line near zero, all the way at full, and no further.
+        assertEquals(0f, WireCar.shown(0f, 1f), 0f)
+        assertEquals(0.19f, WireCar.shown(0.1f, 1f), 1e-4f)
+        assertEquals(-0.19f, WireCar.shown(-0.1f, 1f), 1e-4f)
+        assertEquals(1f, WireCar.shown(1f, 1f), 0f)
+        assertEquals(1f, WireCar.shown(3f, 1f), 0f)
+        for (i in 0 until 20) assertTrue(WireCar.shown((i + 1) / 20f, 1f) > WireCar.shown(i / 20f, 1f))
+
+        // Seen side on, nose to the right: how much higher the front of the body is than the back.
+        val car = WireCar()
+        fun noseUp(lon: Float): Double {
+            car.pose(0f, lon, 0f, (PI / 2).toFloat(), 1f, 0f, 0f)
+            val xs = car.body.filterIndexed { i, _ -> i % 2 == 0 }
+            val ys = car.body.filterIndexed { i, _ -> i % 2 == 1 }
+            return ys.filterIndexed { i, _ -> xs[i] < -1.5f }.average() - ys.filterIndexed { i, _ -> xs[i] > 1.5f }.average()
+        }
+        val level = noseUp(0f)
+        assertTrue("a tenth of a G of acceleration lifts the nose: ${noseUp(0.1f) - level}", noseUp(0.1f) - level > 0.12)
+        assertTrue("a tenth of a G of braking dips it: ${noseUp(-0.1f) - level}", noseUp(-0.1f) - level < -0.07)
+
+        // A fifth of a G of braking already shows plainly on the tyres: the fronts heavier, the backs lighter.
+        car.pose(0f, -0.2f, 0f, 0.6f, 1f, 0f, 0f)
+        assertTrue(car.shift.contentToString(), car.shift[TyreLoads.FRONT_LEFT] > 0.2f && car.shift[TyreLoads.FRONT_RIGHT] > 0.2f)
+        assertTrue(car.shift.contentToString(), car.shift[TyreLoads.REAR_LEFT] < -0.2f && car.shift[TyreLoads.REAR_RIGHT] < -0.2f)
+        car.pose(0f, 0f, 0f, 0.6f, 1f, 0f, 0f)
+        assertArrayEquals("even when the car's still", FloatArray(4), car.shift, 1e-6f)
+    }
+
+    @Test fun aTyresColourMovesRoundTheWheelSoonInEverySkin() {
+        fun hue(c: Color) = c.convert(ColorSpaces.Oklab).let { Math.toDegrees(atan2(it.blue, it.green).toDouble()) }
+        fun apart(a: Color, b: Color) = abs(((hue(a) - hue(b)) % 360 + 540) % 360 - 180)
+        for (skin in Skins.all) for (night in listOf(false, true)) {
+            val p = skin.palette(night)
+            fun at(t: Float) = loadColor(p.blue, p.green, p.amber, p.red, t)
+            assertEquals(p.green, at(0f))
+            assertEquals(p.blue, at(-1f))
+            assertEquals(p.red, at(1f))
+            assertTrue("${skin.title}: a fifth heavier is ${apart(at(0.2f), p.green)} degrees round", apart(at(0.2f), p.green) >= 12)
+            assertTrue("${skin.title}: a fifth lighter is ${apart(at(-0.2f), p.green)} degrees round", apart(at(-0.2f), p.green) >= 12)
+        }
     }
 
     @Test fun streaksComeTowardsYouAtTheCarsSpeed() {

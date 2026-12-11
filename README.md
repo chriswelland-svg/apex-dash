@@ -35,9 +35,18 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
   - G-FORCE's 30-second G graph didn't fit the grid alongside everything else. It's **G GRAPH** in the
     picker's *G-FORCE* tab, and goes in the space of two of the small tiles.
   - Your page order, the page you were on, and your TRACK DAY and CRUISE layouts all carry over.
-- **WEIGHT SHIFT** has a bar under the word with zero in the middle: braking fills it red to the left,
-  acceleration green to the right. Each side is full at its own limit, 1 G of braking or 0.6 G of
-  acceleration, the points where the car stops diving and squatting.
+- **WEIGHT SHIFT** shows everyday driving, not just hard driving:
+  - The car moves several times further for a gentle G: it dips its nose and slides forward under
+    braking, lifts its nose and sits back under acceleration, and leans out in a bend.
+  - The patch under each tyre changes colour on one scale in every skin: green when the weight's even,
+    through yellow and amber to red as it gets heavier, and shrinking to blue as it gets lighter.
+  - A bar under the word has zero in the middle: braking fills it red to the left, acceleration green
+    to the right. Each side is full at its own limit, 1 G of braking or 0.6 G of acceleration, the
+    points where the car stops diving and squatting.
+- **TILT, reworked:** the car stands on its slope beside a dashed level line, with an arc at each end
+  sweeping from level to the slope. It's drawn steeper than it really is so a degree or two shows
+  plainly (1° looks like 4.5°), and the marks beside it and the number under it read true, now to a
+  tenth of a degree.
 
 **New in 1.9**
 - **Ten new widgets**, 62 in all, for things other dashes could tell you and this one couldn't. They're in
@@ -300,7 +309,7 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 138 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 141 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
 catalogue, the sun, climb, reading the head unit's temperature sensors, what moves the moving gauges, the co-driver on 40 made-up

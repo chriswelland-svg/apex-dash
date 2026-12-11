@@ -4,6 +4,7 @@ import com.apexdash.core.STANDARD_G
 import com.apexdash.core.geo.angleDiffDeg
 import com.apexdash.core.model.ImuSample
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.exp
@@ -218,3 +219,14 @@ class TiltTracker(mark: LevelMark? = null) {
         )
     }
 }
+
+/**
+ * How steep the TILT widget draws a tilt of [deg] degrees. A road car is seldom more than a few degrees
+ * off level, which barely turns a picture, so it's drawn about five times as steep near level, easing
+ * off so a steep track still fits: 1° looks like 4.5°, 5° like 17°, 10° like 25° and 30° like 37.5°. The
+ * marks round the picture are drawn the same way, so they still read true.
+ */
+fun tiltDrawn(deg: Float): Float = TILT_GAIN * deg / (1f + abs(deg) / TILT_EASE)
+
+private const val TILT_GAIN = 5f
+private const val TILT_EASE = 10f

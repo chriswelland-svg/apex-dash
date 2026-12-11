@@ -122,6 +122,13 @@ fun DrawScope.glowPath(path: Path, color: Color, width: Float, alpha: Float = 1f
 fun heat(cool: Color, warm: Color, hot: Color, t: Float): Color =
     if (t <= 0.5f) roundTheWheel(cool, warm, t * 2f) else lerp(warm, hot, (t * 2f - 1f).coerceAtMost(1f))
 
+/**
+ * A load on a scale from [light] (-1) through [even] (0) to [heavy] and then [hot] (1), going round the
+ * colour wheel on the way out from [even] like [heat], so a small change already shifts the hue.
+ */
+fun loadColor(light: Color, even: Color, heavy: Color, hot: Color, t: Float): Color =
+    if (t < 0f) roundTheWheel(even, light, -t) else heat(even, heavy, hot, t)
+
 private fun roundTheWheel(from: Color, to: Color, t: Float): Color {
     if (t <= 0f) return from
     if (t >= 1f) return to

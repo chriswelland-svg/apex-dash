@@ -99,21 +99,32 @@ Drive, G-Force and Metrics the same way, so there's one kind of page and one edi
     dash stays quick (`FrameGate`).
   - *Reading them:* NEON ROAD and WARP fill the whole panel, so a soft shade sits behind their text,
     sized to it, and the number reads even with the sun passing behind it.
-  - *Colours:* each skin lends them two (`Skin.neon` and `neon2`). LIQUID G and WEIGHT SHIFT heat up
-    round the colour wheel to amber, then red (`heat`): straight across it, blue and amber meet in a
-    muddy khaki. SPOOL's ring uses the LED strip's colours.
+  - *Colours:* each skin lends them two (`Skin.neon` and `neon2`). LIQUID G heats up round the colour
+    wheel to amber, then red (`heat`): straight across it, blue and amber meet in a muddy khaki.
+    WEIGHT SHIFT's tyre patches use the skin's green, blue, amber and red rather than its neon, which
+    is amber on MOTORSPORT and left them nowhere to go: green when even, round the wheel to blue as a
+    tyre gets lighter and to amber, then red, as it gets heavier (`loadColor`). SPOOL's ring uses the
+    LED strip's colours.
   - *No strobing:* a repeating pattern that turns more than half its spacing between frames flickers
     or runs backwards, so wheels level off below that (`showSpin`) and blur instead, and no slow frame
     can carry one past it (`patternStep`).
   - *What's real:* LIQUID G's surface sits at atan(cornering G), as water in the car would, so the
     marks on its rim are a true scale. WEIGHT SHIFT moves 71% of a side's weight per G of cornering and
     42% of an axle's per G of braking, a typical saloon's proportions. Its brake/accel bar has zero in the
-    middle and each half on its own scale: full at 1 G of braking and 0.6 G of acceleration, where the car
-    stops diving and squatting. NEON ROAD's bend comes from the
+    middle and each half on its own scale: full at 1 G of braking and 0.6 G of acceleration. NEON ROAD's bend comes from the
     corner's radius (G over speed squared), and the sun from its real bearing and height.
   - *What's for show:* SPOOL is driven by acceleration. BRAKE GLOW adds up the energy your braking
     scrubs off and cools it in the airflow (`BrakeHeat`), but exaggerated: one hard stop from 60 mph
-    glows orange.
+    glows orange. WEIGHT SHIFT's body moves far more than a real car's (up to 8.6° of pitch and 12.6° of
+    roll) and answers a gentle G most (`WireCar.shown`: twice as far as a straight line near zero, easing
+    off to all the way at 1 G of cornering or braking and 0.6 G of acceleration), so everyday driving
+    shows; its patches do the same with the load change. The bar under it stays to scale, so it can be read.
+- **TILT** draws the car side on and from behind on its slope, across a dashed level line, with an arc
+  at each end from level to the slope. A road car is seldom more than a few degrees off level, which
+  barely turns a picture, so it's drawn steeper than it is (`tiltDrawn`: about five times near level,
+  easing off so a steep track still fits); the marks beside it are drawn the same way, so they read
+  true, and the number under it is the real angle to a tenth of a degree. The angle itself comes from
+  the motion sensor with the car's own acceleration taken off using GPS (`TiltTracker`).
 - **Temperature** (TEMPERATURE) uses only the head unit's own sensors, so Apex stays offline.
   In order: Android's ambient temperature sensor (the cabin air; listed by a few head units, and
   dropped if it sends nothing for 10 s), then the best readable thermal zone in
