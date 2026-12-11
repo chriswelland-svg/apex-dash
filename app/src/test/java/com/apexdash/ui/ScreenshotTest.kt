@@ -49,10 +49,7 @@ import com.apexdash.data.WidgetType
 import com.apexdash.service.Banner
 import com.apexdash.ui.screens.CustomProfilePage
 import com.apexdash.ui.screens.DashScaffold
-import com.apexdash.ui.screens.DriveScreen
-import com.apexdash.ui.screens.DrivingScreen
 import com.apexdash.ui.screens.EditRail
-import com.apexdash.ui.screens.GScreen
 import com.apexdash.ui.screens.LogScreen
 import com.apexdash.ui.screens.Odometer
 import com.apexdash.ui.screens.ProfileFlash
@@ -186,6 +183,8 @@ class ScreenshotTest {
         gearing: Gearing? = Gearing.DEMO,
         knowsTheRoad: Boolean = true,
         voice: Boolean = false,
+        menu: Boolean = false,
+        flash: Boolean = false,
         tweak: (DashState) -> DashState = { it },
     ) {
         val e = engineAt(seconds, withTrack = true) {
@@ -201,13 +200,20 @@ class ScreenshotTest {
             deviceTemp = deviceTemp, gearing = gearing, coDriverVoice = voice,
         ) {}
         val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
-            { EditRail(profile.name, canUndo = true, onAdd = {}, onUndo = {}, onRename = {}, onReset = {}, onDone = {}) }
+            { EditRail(profile.name, canUndo = true, leds = profile.leds, onAdd = {}, onUndo = {}, onLeds = {}, onRename = {}, onReset = {}, onDone = {}) }
         }
+        val index = DriveProfiles.indexOf(allProfiles, profile.id)
         paparazzi.snapshot {
             Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night, ignition = ignition,
-                profileIndex = DriveProfiles.indexOf(allProfiles, profile.id), railContent = rail,
-                overlay = { if (library != null) WidgetLibrary(ctx, onPick = {}, onClose = {}, initial = library, startAt = libraryFrom) }) {
-                CustomProfilePage(profile, ctx, editing, selected, onSelect = {}, onLayout = {}, onHold = {})
+                profileIndex = index, railContent = rail,
+                overlay = {
+                    if (library != null) WidgetLibrary(ctx, onPick = {}, onClose = {}, initial = library, startAt = libraryFrom)
+                    if (menu) ProfileMenu(allProfiles, profile.id, swipe = true, onPick = {}, onDismiss = {}, pages = CustomLayouts.defaults(), onEdit = {})
+                }) {
+                Box {
+                    CustomProfilePage(profile, ctx, editing, selected, onSelect = {}, onLayout = {}, onHold = {})
+                    if (flash) ProfileFlash(0, profile.name, allProfiles.size, index, forceVisible = true)
+                }
             }
         }
     }
@@ -501,50 +507,36 @@ class ScreenshotTest {
 
     // ---------------------------------------------------------------- 1.4: drive profiles
 
-    /** Holding DRIVE: the profile menu over the dash. */
-    private fun profileMenuShot(skin: Skin, current: String) {
-        val e = engineAt(midLapSeconds, withTrack = true)
-        val s = stateOf(e)
-        val index = DriveProfiles.indexOf(allProfiles, current)
-        paparazzi.snapshot {
-            Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = index, overlay = {
-                ProfileMenu(allProfiles, current, swipe = true, onPick = {}, onDismiss = {}, custom = CustomLayouts.defaults(), onEdit = {})
-            }) {
-                when (current) {
-                    DriveProfiles.G_FORCE -> GScreen(s, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), hold = true) {}
-                    else -> DriveScreen(s, UnitSystem.IMPERIAL, LedMode.G_LOAD, 67.0, gHold = true, onRequestPermission = {})
-                }
-            }
-        }
-    }
+    /** Holding DRIVE: the profile menu over the dash, every page with an EDIT button. */
+    private fun profileMenuShot(skin: Skin, current: String) = pageShot(skin, CustomLayouts.default(current)!!, menu = true)
 
     @Test fun profileMenu() = profileMenuShot(Skins.Motorsport, DriveProfiles.DRIVE)
     @Test fun profileMenuGt() = profileMenuShot(Skins.Gt, DriveProfiles.G_FORCE)
     @Test fun profileMenuRetro() = profileMenuShot(Skins.Retro, DriveProfiles.DRIVE)
 
     /** Just switched to G-FORCE: the name flashes up over the new page. */
-    private fun profileFlashShot(skin: Skin) {
-        val e = engineAt(midLapSeconds, withTrack = true)
-        val s = stateOf(e)
-        paparazzi.snapshot {
-            Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = 1) {
-                Box {
-                    GScreen(s, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), hold = true) {}
-                    ProfileFlash(0, "G-FORCE", allProfiles.size, 1, forceVisible = true)
-                }
-            }
-        }
-    }
+    private fun profileFlashShot(skin: Skin) = pageShot(skin, CustomLayouts.gForce(), flash = true)
 
     @Test fun profileFlash() = profileFlashShot(Skins.Motorsport)
     @Test fun profileFlashRally() = profileFlashShot(Skins.Rally)
 
-    private fun driveShot(skin: Skin, night: Boolean = false, ignition: Ignition = Ignition.OFF) {
-        val e = engineAt(midLapSeconds, withTrack = true)
-        val s = stateOf(e)
-        paparazzi.snapshot { Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night, ignition = ignition) {
-            DriveScreen(s, UnitSystem.IMPERIAL, LedMode.G_LOAD, 67.0, gHold = true, onRequestPermission = {})
-        } }
+    /** The DRIVE page as it starts: since 2.0 a page of widgets like any other. */
+    private fun driveShot(skin: Skin, night: Boolean = false, ignition: Ignition = Ignition.OFF) =
+        pageShot(skin, CustomLayouts.drive(), night = night, ignition = ignition)
+
+    // ---------------------------------------------------------------- 2.0: every page can be edited
+
+    /** Editing DRIVE: its LED strip stays, and LEDS shows it's on. */
+    @Test fun driveEditing() = pageShot(Skins.Motorsport, CustomLayouts.drive(), editing = true, selected = 2)
+
+    /** DRIVE with its LED strip off and the trip widgets gone: the grid fills the page and shows where they were. */
+    @Test fun driveEditingNoLeds() = pageShot(Skins.Endurance, CustomLayouts.drive().let { d ->
+        d.copy(leds = false, widgets = d.widgets.filter { it.type != WidgetType.TRIP && it.type != WidgetType.DRIVE_TIME })
+    }, editing = true, selected = 1)
+
+    /** Location access turned down: SPEED says so and offers to ask again, as the DRIVE screen did. */
+    @Test fun driveNoGpsAccess() = pageShot(Skins.Motorsport, CustomLayouts.drive(), seconds = 3.0) {
+        it.copy(gps = it.gps.copy(status = GpsStatus.NO_PERMISSION, hz = 0.0))
     }
 
     // ---------------------------------------------------------------- 1.3: skins and the start-up sweep
@@ -626,13 +618,7 @@ class ScreenshotTest {
         } }
     }
 
-    private fun gShot(skin: Skin, night: Boolean = false) {
-        val e = engineAt(midLapSeconds, withTrack = true)
-        val s = stateOf(e)
-        paparazzi.snapshot { Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, night = night, profileIndex = 1) {
-            GScreen(s, UnitSystem.IMPERIAL, MutableStateFlow(e.lastFix!!.elapsedMs), hold = true) {}
-        } }
-    }
+    private fun gShot(skin: Skin, night: Boolean = false) = pageShot(skin, CustomLayouts.gForce(), night = night)
 
     private fun trackShot(skin: Skin, trackRed: Boolean = true) {
         val e = engineAt(midLapSeconds, withTrack = true)
@@ -642,13 +628,7 @@ class ScreenshotTest {
         } }
     }
 
-    private fun drivingShot(skin: Skin) {
-        val e = engineAt(midLapSeconds, withTrack = true)
-        val s = stateOf(e)
-        paparazzi.snapshot { Frame(Tab.DRIVE, s, e.lastFix!!.elapsedMs, skin = skin, profileIndex = 2) {
-            DrivingScreen(s, UnitSystem.IMPERIAL, hold = true)
-        } }
-    }
+    private fun drivingShot(skin: Skin) = pageShot(skin, CustomLayouts.metrics())
 
     @Test fun driving() = drivingShot(Skins.Motorsport)
     @Test fun drivingRally() = drivingShot(Skins.Rally)

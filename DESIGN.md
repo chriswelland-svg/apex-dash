@@ -51,8 +51,19 @@ a screen of its own:
 Profiles are stable string ids in a saved order (`AppSettings.profile`, `profileOrder`). Custom
 profiles (1.5) join the same list, menu and gestures.
 
-**Custom profiles** (1.5): two pages the user lays out, TRACK DAY and CRUISE to start with (each
-can be renamed and reset to its starting layout).
+**Editable pages** (1.5, all of them since 2.0): every profile is a page the user lays out. Each can
+be renamed and reset to its starting layout. 1.5 added two, TRACK DAY and CRUISE; 2.0 rebuilt
+Drive, G-Force and Metrics the same way, so there's one kind of page and one editor.
+
+- **2.0's conversion:** the three old screens became starting layouts under their old ids, so a
+  saved order and last profile carry over, and a save from before 2.0 gains them on load
+  (`CustomLayouts.withDefaults`). They're made of the same tiles the screens were, and look as they
+  did. A page can have a thin LED strip across its top (`CustomProfile.leds`, toggled with LEDS
+  while editing), on for those three; it follows the LED BAR setting everywhere, where G-Force and
+  Metrics used to show G load whatever it said. The G ball puts its live readouts under the circle
+  when its box is tall enough, and the grip-shape key when it's wide instead. A large SPEED widget
+  carries the screen's GPS prompts (ALLOW GPS, GPS off, searching). The 30-second G graph didn't fit
+  beside everything else on the grid, so G-Force starts without it; it's in the picker.
 
 - **The grid:** 12 × 6 cells over the dash, 10-unit gaps like every other screen. Each widget is a
   cell rectangle (`PlacedWidget`: column, row, width, height). All editing goes through pure
@@ -67,7 +78,7 @@ can be renamed and reset to its starting layout).
   redraws at each new size as you pull. A neighbour in the way stops it at the nearest size that
   fits.
 - **Widgets:** 62 (45 in 1.6, TEMPERATURE in 1.7, six moving gauges in 1.8, ten in 1.9), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
-  They're made from the built-in screens' own tiles so a custom page matches them exactly. Number
+  Every page, the first three included, is made of them. Number
   widgets size their digits to the slot (as tall as it allows, with any line under them kept whole,
   unless they'd run out of width, and sized for their widest value so they don't jump). Richer tiles (pedal meters, steering, G graph,
   heading, max G, sectors) scale as a whole from their natural size. The G ball takes the largest
@@ -96,7 +107,9 @@ can be renamed and reset to its starting layout).
     can carry one past it (`patternStep`).
   - *What's real:* LIQUID G's surface sits at atan(cornering G), as water in the car would, so the
     marks on its rim are a true scale. WEIGHT SHIFT moves 71% of a side's weight per G of cornering and
-    42% of an axle's per G of braking, a typical saloon's proportions. NEON ROAD's bend comes from the
+    42% of an axle's per G of braking, a typical saloon's proportions. Its brake/accel bar has zero in the
+    middle and each half on its own scale: full at 1 G of braking and 0.6 G of acceleration, where the car
+    stops diving and squatting. NEON ROAD's bend comes from the
     corner's radius (G over speed squared), and the sun from its real bearing and height.
   - *What's for show:* SPOOL is driven by acceleration. BRAKE GLOW adds up the energy your braking
     scrubs off and cools it in the airflow (`BrakeHeat`), but exaggerated: one hard stop from 60 mph
@@ -110,7 +123,7 @@ can be renamed and reset to its starting layout).
   air; the car's own reading only reaches it through a CAN adapter that other apps can't read.
   Sensors are only used while a page has the widget. The choosing and unit handling
   (`DeviceTemps`) are plain Kotlin with tests.
-- **1.9's widgets** are only in the picker: no built-in screen or starting layout has one, and the ones that need
+- **1.9's widgets** are only in the picker: no starting layout has one, and the ones that need
   work in the background (CO-DRIVER, SPEED ALARM, BREAK TIME) only do it while a page has them.
   - *Buttons:* a widget's one setting is a small button in its title row (VOICE, LIGHTS, REFILL, SET LEVEL, RED), so nothing
     was added to Setup. LIGHTS and SET LEVEL only show while the car is still.
@@ -121,9 +134,9 @@ can be renamed and reset to its starting layout).
   saved pages store widgets by name and an unknown name would fail the whole settings file. A
   retired widget stays in the enum, hidden from the picker, and is swapped on load: 1.6 turned
   NOW PLAYING into a TRIP COMPUTER in the same spot (its smallest size fits inside music's).
-- **Editing:** hold a custom page for about 0.8 s (longer than a normal long press, and only while
+- **Editing:** hold a page for about 0.8 s (longer than a normal long press, and only while
   the finger stays still), or tap EDIT in the DRIVE menu. Widgets keep showing live data while you
-  edit. The rail becomes the toolbar (+ ADD, UNDO up to 40 steps, NAME, RESET, DONE), so the page
+  edit. The rail becomes the toolbar (+ ADD, UNDO up to 40 steps, LEDS, NAME, RESET, DONE), so the page
   stays exactly the size it is when driving. The widget picker shows every widget as a live
   miniature, laid out at its usual size then shrunk. A new widget goes in the first space that
   fits at its usual size, or the largest smaller size that does.
@@ -168,8 +181,8 @@ test). Skipped if the car is already moving; can be switched off.
   Readouts for lateral, longitudinal and total G **hold each peak for 1.5 s** so they can be read
   at a glance (or show live values). Total shows how much of your best G you're using. Maxima for
   brake, accel, left and right (with reset), **last corner** (peak lateral G, direction, slowest
-  speed), **last braking zone** (peak G, from/to speed), and a **30-second graph** with lateral and
-  longitudinal lanes. Readings are lightly smoothed and capped at 1.8 g so a pothole or one noisy
+  speed) and **last braking zone** (peak G, from/to speed). Until 2.0 it also had a **30-second
+  graph** with lateral and longitudinal lanes, now the G GRAPH widget. Readings are lightly smoothed and capped at 1.8 g so a pothole or one noisy
   fix can't set a record.
 - **Metrics** (after the GT-R's driving page): accelerator and braking meters as LED stacks with
   session-max markers, and a 240-degree steering dial showing turn rate (°/s) with the corner
@@ -327,6 +340,6 @@ app/src/test/  engine tests against simulator ground truth + Paparazzi screensho
 
 1. Native Bluetooth GPS: NMEA over SPP (Garmin GLO 2, XGPS160, Qstarz) and RaceBox Mini BLE (25 Hz + IMU).
 2. Optional live engine data from an OBD-II BLE dongle (boost, RPM, coolant, throttle, gear) shown as extra tiles. Needs a splitter while the Accessport is plugged in. (Accessport logs can already be added after a drive.)
-3. Reorder and hide profiles, more than two custom profiles.
+3. Reorder, hide and add profiles.
 4. Offline speed limits from a map file, and bends on roads you haven't driven yet from the same map.
 5. Track rename, compare against the all-time best lap from an earlier session, auto-launch when the head unit wakes, a floating G meter over Maps.

@@ -57,7 +57,7 @@ data class AppSettings(
     val profileOrder: List<String> = DriveProfiles.defaultOrder,
     /** A sideways swipe on the dash moves to the next or previous profile. */
     val profileSwipe: Boolean = true,
-    /** The user's own layouts (TRACK DAY and CRUISE to start with). */
+    /** Every DRIVE page's layout (see [CustomLayouts]). A save from before 2.0 has only TRACK DAY and CRUISE. */
     val customProfiles: List<CustomProfile> = CustomLayouts.defaults(),
     /** CO-DRIVER reads the bends out as well as showing them. */
     val coDriverVoice: Boolean = false,

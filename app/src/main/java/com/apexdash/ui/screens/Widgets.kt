@@ -3,11 +3,13 @@ package com.apexdash.ui.screens
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,18 +17,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apexdash.core.Fmt
 import com.apexdash.core.MPH_TO_MPS
@@ -42,7 +47,10 @@ import com.apexdash.data.LedMode
 import com.apexdash.data.PerfBook
 import com.apexdash.data.WidgetGrid
 import com.apexdash.data.WidgetType
+import com.apexdash.ui.components.ButtonStyle
+import com.apexdash.ui.components.CompassTape
 import com.apexdash.ui.components.DText
+import com.apexdash.ui.components.DashButton
 import com.apexdash.ui.components.GCircle
 import com.apexdash.ui.components.HSpace
 import com.apexdash.ui.components.Label
@@ -58,11 +66,11 @@ import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
 import com.apexdash.ui.theme.u
-import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 
 /** Totals over every saved drive (demo drives don't count), for the odometer. */
 data class Odometer(val distanceM: Double = 0.0, val drives: Int = 0)
@@ -75,6 +83,8 @@ class WidgetActions(
     val toggleCoDriverVoice: () -> Unit = {},
     val stepRedline: () -> Unit = {},
     val stepSpeedAlarm: (up: Boolean) -> Unit = {},
+    /** Asks for location access again, from SPEED when it's been turned down. */
+    val requestGps: () -> Unit = {},
 )
 
 /** Everything a widget can draw from. */
@@ -115,7 +125,7 @@ fun cellsTall(rows: Int): Float = rows * (GRID_H - GRID_GAP * (WidgetGrid.ROWS -
 
 /**
  * One widget, filling [modifier]'s box at whatever size it's been given. Numbers grow and shrink
- * to fill their panel; the richer tiles from the built-in screens scale as a whole.
+ * to fill their panel; the richer tiles (pedal meters, steering, G graph) scale as a whole.
  */
 @Composable
 fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
@@ -126,7 +136,7 @@ fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
     val hold = ctx.hold
     when (type) {
         WidgetType.SPEED -> SpeedWidget(ctx, modifier)
-        WidgetType.G_BALL -> GBallWidget(s, modifier)
+        WidgetType.G_BALL -> GBallWidget(ctx, modifier)
         WidgetType.LATERAL_G -> {
             val lat = if (hold) gi.holdLat else gi.lat
             ValueTile("LATERAL", Fmt.g(abs(lat)), "G", modifier, labelRight = side(lat), labelRightColor = p.amber, fitAs = "0.00")
@@ -487,6 +497,7 @@ internal fun ValueTile(
     center: Boolean = false,
     stackUnit: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
+    note: (@Composable () -> Unit)? = null,
 ) {
     val p = LocalPalette.current
     Tile(modifier, label = label, labelRight = labelRight, labelRightColor = labelRightColor) {
@@ -529,10 +540,14 @@ internal fun ValueTile(
                 }
             }
         }
+        note?.invoke()
     }
 }
 
-/** Speed: counts smoothly between 1 Hz fixes and joins in the start-up sweep, like the Drive page. */
+/**
+ * Speed: counts smoothly between 1 Hz fixes and joins in the start-up sweep. In a big panel it says
+ * why there's no speed yet, with a button to allow location access if that's been turned down.
+ */
 @Composable
 private fun SpeedWidget(ctx: WidgetContext, modifier: Modifier) {
     val p = LocalPalette.current
@@ -543,26 +558,126 @@ private fun SpeedWidget(ctx: WidgetContext, modifier: Modifier) {
     val ign = LocalIgnition.current.level
     val value = max(shown, ign * if (ctx.units == UnitSystem.IMPERIAL) 160f else 260f).roundToInt()
     val noFix = s.gps.status != GpsStatus.FIX && !s.demo && ign <= 0f
-    ValueTile(
-        "SPEED", if (noFix) "—" else value.toString(), Fmt.speedUnit(ctx.units), modifier,
-        valueColor = if (noFix) p.faint else p.text, labelRight = if (s.demo) "DEMO" else null, labelRightColor = p.blue,
-        fitAs = "188", center = true, stackUnit = true,
-    )
+    BoxWithConstraints(modifier) {
+        val d = LocalDims.current
+        val roomy = maxWidth.value / d.scale >= 400f && maxHeight.value / d.scale >= 300f
+        val note: (@Composable () -> Unit)? = if (!noFix || !roomy) null else {
+            {
+                when (s.gps.status) {
+                    GpsStatus.NO_PERMISSION -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        DText("Location access is off", 22f, Modifier.weight(1f), p.textDim, FontWeight.Medium)
+                        DashButton("ALLOW GPS", ctx.actions.requestGps, style = ButtonStyle.PRIMARY, height = 54f)
+                    }
+                    GpsStatus.DISABLED -> DText("GPS is switched off in Android settings", 22f, Modifier.fillMaxWidth(), p.textDim, FontWeight.Medium, align = TextAlign.Center)
+                    GpsStatus.SEARCHING -> DText("Searching for satellites…", 22f, Modifier.fillMaxWidth(), p.amber, FontWeight.Medium, align = TextAlign.Center)
+                    GpsStatus.FIX -> Unit
+                }
+            }
+        }
+        ValueTile(
+            "SPEED", if (noFix) "—" else value.toString(), Fmt.speedUnit(ctx.units), Modifier.fillMaxSize(),
+            valueColor = if (noFix) p.faint else p.text, labelRight = if (s.demo) "DEMO" else null, labelRightColor = p.blue,
+            fitAs = "188", center = true, stackUnit = true, note = note,
+        )
+    }
 }
 
-/** The friction circle, as big as the panel allows (with rings and the point cloud when it's big). */
+/** Heading in degrees and the compass point, over a moving compass tape. */
 @Composable
-private fun GBallWidget(s: DashState, modifier: Modifier) {
-    Tile(modifier, label = "G-FORCE", labelRight = if (s.gSource == GSource.IMU) "SENSOR" else "GPS") {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.u), contentAlignment = Alignment.Center) {
-            val d = LocalDims.current
-            val side = if (maxWidth < maxHeight) maxWidth else maxHeight
-            GCircle(
-                s.g, s.gTrail, s.gInfo, Modifier.size(side),
-                smoothMs = if (s.gSource == GSource.IMU) 90 else 700,
-                detailed = side.value / d.scale >= 330f,
-            )
+internal fun HeadingTile(state: DashState, modifier: Modifier) {
+    val p = LocalPalette.current
+    val h = state.headingDeg
+    Tile(modifier, label = "HEADING") {
+        VSpace(6f)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Numeric(h?.let { "%03d°".format(Fmt.heading(it)) } ?: "—", 72f)
+            HSpace(12f)
+            DText(h?.let { Fmt.cardinal(it) } ?: "", 40f, Modifier.padding(bottom = 4.u), p.accent, FontWeight.Bold)
         }
+        VSpace(6f)
+        CompassTape(h, Modifier.fillMaxWidth().weight(1f))
+    }
+}
+
+/**
+ * The friction circle, as big as the panel allows (with rings and the point cloud when it's big).
+ * In a tall panel the G each way goes under it, as on the DRIVE page; in a big one, a key to it.
+ */
+@Composable
+private fun GBallWidget(ctx: WidgetContext, modifier: Modifier) {
+    val s = ctx.state
+    Tile(modifier, label = "G-FORCE", labelRight = if (s.gSource == GSource.IMU) "SENSOR" else "GPS") {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val d = LocalDims.current
+            val wU = maxWidth.value / d.scale
+            val hU = maxHeight.value / d.scale
+            val box = lineBox()
+            // Readouts only where a ball as wide as the panel still leaves room for them underneath.
+            val numberSize = min(64f, fitNumber("0.00", null, wU * 0.46f, 80f))
+            val readouts = hU - wU >= box.line(numberSize) + 6f + box.line(READOUT_WORD) + 8f
+            val key = !readouts && wU >= 480f && hU - wU >= 30f
+            Column(Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.u), contentAlignment = Alignment.Center) {
+                    val side = if (maxWidth < maxHeight) maxWidth else maxHeight
+                    GCircle(
+                        s.g, s.gTrail, s.gInfo, Modifier.size(side),
+                        smoothMs = if (s.gSource == GSource.IMU) 90 else 700,
+                        detailed = side.value / d.scale >= 330f,
+                    )
+                }
+                if (readouts) GReadouts(ctx, numberSize)
+                if (key) GripKey()
+            }
+        }
+    }
+}
+
+private const val READOUT_WORD = 17f
+
+/** Cornering G and which way, and braking or accelerating G, under the G ball. */
+@Composable
+private fun GReadouts(ctx: WidgetContext, size: Float) {
+    val p = LocalPalette.current
+    val gi = ctx.state.gInfo
+    val sweep = LocalIgnition.current.level * 1.5
+    val lat = if (ctx.hold) gi.holdLat else gi.lat
+    val lon = if (ctx.hold) gi.holdLon else gi.lon
+    Row(Modifier.fillMaxWidth()) {
+        val side = side(lat) ?: "LATERAL"
+        GReadout(max(abs(lat), sweep), side, if (side == "LATERAL") p.label else p.amber, p.text, size, Alignment.Start, Modifier.weight(1f))
+        val (word, color) = when {
+            lon < -0.05 -> "BRAKING" to p.red
+            lon > 0.05 -> "ACCEL" to p.green
+            else -> "FORE / AFT" to p.label
+        }
+        GReadout(max(abs(lon), sweep), word, color, if (color == p.label) p.text else color, size, Alignment.End, Modifier.weight(1f))
+    }
+}
+
+/** A G number with the direction spelled out underneath ("0.84" / "LEFT"). */
+@Composable
+private fun GReadout(value: Double, word: String, wordColor: Color, valueColor: Color, size: Float, align: Alignment.Horizontal, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = align) {
+        Numeric(Fmt.g(value), size, color = valueColor)
+        VSpace(6f)
+        Label(word, color = wordColor, size = READOUT_WORD)
+    }
+}
+
+/** What the G ball's shading and marks mean. */
+@Composable
+private fun GripKey() {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(18.u).height(12.u).clip(RoundedCornerShape(3.u)).background(p.accent.copy(alpha = 0.35f)))
+        HSpace(8f)
+        Label("YOUR GRIP SHAPE", size = 14f)
+        HSpace(20f)
+        Box(Modifier.width(16.u).height(3.u).background(p.accent))
+        HSpace(8f)
+        Label("MAX", size = 14f)
+        Spacer(Modifier.weight(1f))
+        Label("RINGS EVERY 0.25 G", size = 14f)
     }
 }
 
@@ -616,16 +731,18 @@ private fun LapWidget(ctx: WidgetContext, modifier: Modifier) {
 /** The shift-light strip: as many LEDs as the width suits, standing half the slot's height. */
 @Composable
 private fun LedWidget(ctx: WidgetContext, modifier: Modifier) {
-    val s = ctx.state
-    val level = when (ctx.ledMode) {
-        LedMode.G_LOAD -> s.g.loadFraction(1.0)
-        LedMode.SPEED -> (s.speedMps / ctx.ledMaxSpeedMps).toFloat()
-        LedMode.OFF -> 0f
-    }
+    val level = ledLevel(ctx)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val d = LocalDims.current
         val wU = maxWidth.value / d.scale
         val hU = maxHeight.value / d.scale
         LedBar(level, Modifier.fillMaxWidth().height((hU * 0.3f).coerceIn(14f, 32f).u), segments = (wU / 34f).roundToInt().coerceIn(8, 32))
     }
+}
+
+/** How far along the LEDs are lit, by the LED bar setting: G load, speed, or off. */
+internal fun ledLevel(ctx: WidgetContext): Float = when (ctx.ledMode) {
+    LedMode.G_LOAD -> ctx.state.g.loadFraction(1.0)
+    LedMode.SPEED -> (ctx.state.speedMps / ctx.ledMaxSpeedMps).toFloat()
+    LedMode.OFF -> 0f
 }

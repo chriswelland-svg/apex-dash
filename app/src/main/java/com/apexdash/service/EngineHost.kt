@@ -35,6 +35,7 @@ import com.apexdash.core.temp.DeviceTempState
 import com.apexdash.core.trip.SpeedAlarm
 import com.apexdash.core.voice.Callouts
 import com.apexdash.data.AppSettings
+import com.apexdash.data.CustomLayouts
 import com.apexdash.data.Exporter
 import com.apexdash.data.NightMode
 import com.apexdash.data.SessionStore
@@ -244,7 +245,7 @@ class EngineHost(private val app: ApexApp) {
         breakAlert = WidgetType.BREAK_TIME in widgetsIn(s),
     )
 
-    private fun widgetsIn(s: AppSettings): Set<WidgetType> = s.customProfiles.flatMapTo(HashSet()) { p -> p.widgets.map { it.type } }
+    private fun widgetsIn(s: AppSettings): Set<WidgetType> = CustomLayouts.withDefaults(s.customProfiles).flatMapTo(HashSet()) { p -> p.widgets.map { it.type } }
 
     /** Gives the co-driver its roads while a page has it. Until one does, no roads are read or remembered. */
     private fun updateCoDriver() {

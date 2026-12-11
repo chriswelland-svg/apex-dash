@@ -26,10 +26,7 @@ import com.apexdash.ui.screens.ConfirmDialog
 import com.apexdash.ui.screens.CustomProfilePage
 import com.apexdash.ui.screens.DashScaffold
 import com.apexdash.ui.screens.DriveProfileTab
-import com.apexdash.ui.screens.DriveScreen
-import com.apexdash.ui.screens.DrivingScreen
 import com.apexdash.ui.screens.EditRail
-import com.apexdash.ui.screens.GScreen
 import com.apexdash.ui.screens.LogScreen
 import com.apexdash.ui.screens.Odometer
 import com.apexdash.ui.screens.ProfileMenu
@@ -101,10 +98,11 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
         tab = t
     }
 
-    // Editing a custom profile: only while stopped. The rail becomes the editing toolbar until DONE.
+    // Editing a page: only while stopped. The rail becomes the editing toolbar until DONE. UNDO steps
+    // back through the layout and LED strip (not the name).
     var editingId by remember { mutableStateOf<String?>(null) }
     var selectedWidget by remember { mutableStateOf<Int?>(null) }
-    val undo = remember { mutableStateListOf<List<PlacedWidget>>() }
+    val undo = remember { mutableStateListOf<CustomProfile>() }
     var libraryOpen by remember { mutableStateOf(false) }
     var renameOpen by remember { mutableStateOf(false) }
     var resetOpen by remember { mutableStateOf(false) }
@@ -113,13 +111,15 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
         s.copy(customProfiles = CustomLayouts.withDefaults(s.customProfiles).map { if (it.id == id) change(it) else it })
     }
     fun currentCustom(id: String) = CustomLayouts.withDefaults(app.settings.value.customProfiles).first { it.id == id }
-    fun commitLayout(id: String, widgets: List<PlacedWidget>) {
-        val before = currentCustom(id).widgets
-        if (widgets == before || !WidgetGrid.isValid(widgets)) return
+    fun commitPage(id: String, change: (CustomProfile) -> CustomProfile) {
+        val before = currentCustom(id)
+        val after = change(before)
+        if (after == before || !WidgetGrid.isValid(after.widgets)) return
         undo += before
         if (undo.size > 40) undo.removeAt(0)
-        updateCustom(id) { it.copy(widgets = widgets) }
+        updateCustom(id) { after }
     }
+    fun commitLayout(id: String, widgets: List<PlacedWidget>) = commitPage(id) { it.copy(widgets = widgets) }
     fun startEditing(id: String) {
         menuOpen = false
         if (!parked) {
@@ -169,7 +169,7 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
         Odometer(real.sumOf { it.distanceM }, real.size)
     }
     val widgetActions = remember(host) {
-        WidgetActions(host::refillCup, host::runLights, host::setLevel, host::toggleCoDriverVoice, host::stepRedline, host::stepSpeedAlarm)
+        WidgetActions(host::refillCup, host::runLights, host::setLevel, host::toggleCoDriverVoice, host::stepRedline, host::stepSpeedAlarm, onRequestPermission)
     }
     val widgetCtx = WidgetContext(
         state, units, settings.gHold, host.clock,
@@ -181,14 +181,17 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
     val editingNow = editingId
     val editRail: (@Composable ColumnScope.() -> Unit)? = if (editingNow == null) null else {
         {
+            val page = customs.firstOrNull { it.id == editingNow }
             EditRail(
-                name = customs.firstOrNull { it.id == editingNow }?.name ?: "",
+                name = page?.name ?: "",
                 canUndo = undo.isNotEmpty(),
+                leds = page?.leds == true,
                 onAdd = { libraryOpen = true },
                 onUndo = {
-                    undo.removeLastOrNull()?.let { prev -> updateCustom(editingNow) { it.copy(widgets = prev) } }
+                    undo.removeLastOrNull()?.let { prev -> updateCustom(editingNow) { it.copy(widgets = prev.widgets, leds = prev.leds) } }
                     selectedWidget = null
                 },
+                onLeds = { commitPage(editingNow) { it.copy(leds = !it.leds) } },
                 onRename = { renameOpen = true },
                 onReset = { resetOpen = true },
                 onDone = ::stopEditing,
@@ -254,11 +257,11 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                             val name = customs.first { it.id == editing }.name
                             ConfirmDialog(
                                 title = "Reset $name?",
-                                body = "Its widgets go back to how Apex first set them out. You can undo this.",
+                                body = "Its widgets and LED strip go back to how Apex first set them out. You can undo this.",
                                 confirm = "RESET",
                                 onConfirm = {
                                     resetOpen = false
-                                    CustomLayouts.default(editing)?.let { d -> commitLayout(editing, d.widgets) }
+                                    CustomLayouts.default(editing)?.let { d -> commitPage(editing) { it.copy(widgets = d.widgets, leds = d.leds) } }
                                     selectedWidget = null
                                 },
                                 onDismiss = { resetOpen = false },
@@ -271,7 +274,7 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                                 showProfile(id, if (DriveProfiles.indexOf(profiles, id) >= profileIndex) 1 else -1)
                             },
                             onDismiss = { menuOpen = false },
-                            custom = customs,
+                            pages = customs,
                             onEdit = ::startEditing,
                         )
                     }
@@ -288,21 +291,15 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                         count = profiles.size,
                         index = profileIndex,
                     ) { id ->
-                        val custom = customs.firstOrNull { it.id == id }
-                        when {
-                            custom != null -> CustomProfilePage(
-                                profile = custom,
-                                ctx = widgetCtx,
-                                editing = editingId == id,
-                                selected = selectedWidget,
-                                onSelect = { selectedWidget = it },
-                                onLayout = { commitLayout(id, it) },
-                                onHold = { startEditing(id) },
-                            )
-                            id == DriveProfiles.G_FORCE -> GScreen(state, units, host.clock, settings.gHold, host::resetGStats)
-                            id == DriveProfiles.METRICS -> DrivingScreen(state, units, settings.gHold)
-                            else -> DriveScreen(state, units, settings.ledMode, settings.ledMaxSpeedMps, settings.gHold, onRequestPermission)
-                        }
+                        CustomProfilePage(
+                            profile = customs.firstOrNull { it.id == id } ?: customs.first(),
+                            ctx = widgetCtx,
+                            editing = editingId == id,
+                            selected = selectedWidget,
+                            onSelect = { selectedWidget = it },
+                            onLayout = { commitLayout(id, it) },
+                            onHold = { startEditing(id) },
+                        )
                     }
                     Tab.TRACK -> TrackScreen(
                         state = state,
