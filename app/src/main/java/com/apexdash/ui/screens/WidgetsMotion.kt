@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,8 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -45,6 +48,7 @@ import com.apexdash.core.motion.showSpin
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.GlowPen
 import com.apexdash.ui.components.HSpace
+import com.apexdash.ui.components.Label
 import com.apexdash.ui.components.Numeric
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.VSpace
@@ -113,8 +117,15 @@ internal fun doing(s: DashState): Pair<String, Color> {
 }
 
 /**
+ * A strip under a [PictureGauge]'s word, drawn by [draw], with [ends] named under its two ends
+ * where there's room.
+ */
+internal class GaugeBar(val ends: Pair<String, String>, val draw: DrawScope.() -> Unit)
+
+/**
  * A moving picture with its reading. The number goes at the bottom left beside the picture, or in a
- * row under it, whichever lets the picture ([shape] is its width over its height) be bigger.
+ * row under it, whichever lets the picture ([shape] is its width over its height) be bigger. A
+ * [bar] goes under the word.
  */
 @Composable
 internal fun ColumnScope.PictureGauge(
@@ -123,6 +134,7 @@ internal fun ColumnScope.PictureGauge(
     word: String,
     wordColor: Color,
     shape: Float,
+    bar: GaugeBar? = null,
     picture: DrawScope.() -> Unit,
 ) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -137,14 +149,21 @@ internal fun ColumnScope.PictureGauge(
         val words = remember(word) { word.split(' ') }
         val wordEm = widestEm(listOf(word))
         val partEm = widestEm(words)
+
+        /** How tall the bar comes out [thick], with the gap above it and its ends named [nameSize] (null: not named). */
+        fun barRoom(thick: Float, nameSize: Float?) =
+            if (bar == null) 0f else BAR_GAP + thick + (if (nameSize != null) BAR_NAME_GAP + box.line(nameSize) else 0f)
         if (beside >= above) {
             Canvas(Modifier.align(Alignment.CenterEnd).width((wU - sideW - 8f).u).fillMaxHeight(), picture)
             val wordSize = min((sideW * 0.2f).coerceIn(14f, 24f), sideW / wordEm)
-            val size = box.capNumber(fitNumber("0.00", unit, sideW, hU * 0.5f), hU, 6f + box.line(wordSize))
+            val thick = (sideW * 0.07f).coerceIn(8f, 16f)
+            val nameSize = (sideW * 0.075f).coerceIn(13f, 16f)
+            val size = box.capNumber(fitNumber("0.00", unit, sideW, hU * 0.5f), hU, 6f + box.line(wordSize) + barRoom(thick, nameSize))
             Column(Modifier.align(Alignment.BottomStart)) {
                 Reading(value, unit, size)
                 VSpace(6f)
                 DText(word, wordSize, color = wordColor, weight = FontWeight.Bold, tracking = WORD_TRACKING)
+                if (bar != null) BarStrip(bar, sideW, thick, nameSize)
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -152,13 +171,18 @@ internal fun ColumnScope.PictureGauge(
                 VSpace(4f)
                 Row(Modifier.fillMaxWidth().height(rowH.u), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Reading(value, unit, box.capNumber(fitNumber("0.00", unit, wU * 0.58f, rowH), rowH, 0f))
+                    // The bar's ends are only named where that leaves the word room to be read.
+                    val thick = (rowH * 0.15f).coerceIn(8f, 16f)
+                    val nameSize = (rowH * 0.18f).coerceIn(13f, 16f).takeIf { rowH >= 56f }
+                    val wordRoom = rowH - barRoom(thick, nameSize)
                     // Two words go one above the other where on one line they'd be too small to read.
-                    val most = (rowH * 0.36f).coerceIn(13f, 26f)
+                    val most = min((rowH * 0.36f).coerceIn(13f, 26f), wordRoom / box.line(1f))
                     val oneLine = min(most, wU * 0.4f / wordEm)
                     val stack = words.size > 1 && oneLine < 15f
-                    val wordSize = if (stack) min(min(most, rowH / box.line(2f)), wU * 0.4f / partEm) else oneLine
+                    val wordSize = if (stack) min(min(most, wordRoom / box.line(2f)), wU * 0.4f / partEm) else oneLine
                     Column(horizontalAlignment = Alignment.End) {
                         for (line in if (stack) words else listOf(word)) DText(line, wordSize, color = wordColor, weight = FontWeight.Bold, tracking = WORD_TRACKING)
+                        if (bar != null) BarStrip(bar, wU * 0.4f, thick, nameSize)
                     }
                 }
             }
@@ -166,7 +190,24 @@ internal fun ColumnScope.PictureGauge(
     }
 }
 
+/** A [GaugeBar] [wU] wide and [thick], with the gap above it and its ends named under it at [nameSize] (null: not named). */
+@Composable
+private fun BarStrip(bar: GaugeBar, wU: Float, thick: Float, nameSize: Float?) {
+    VSpace(BAR_GAP)
+    Canvas(Modifier.width(wU.u).height(thick.u), onDraw = bar.draw)
+    if (nameSize != null) {
+        VSpace(BAR_NAME_GAP)
+        Row(Modifier.width(wU.u)) {
+            Label(bar.ends.first, size = nameSize)
+            Spacer(Modifier.weight(1f))
+            Label(bar.ends.second, size = nameSize)
+        }
+    }
+}
+
 private const val WORD_TRACKING = 0.06f
+private const val BAR_GAP = 6f
+private const val BAR_NAME_GAP = 3f
 
 /** How wide the widest of [words] comes out in the skin's typeface, for a size of 1. */
 @Composable
@@ -199,6 +240,8 @@ private fun totalG(ctx: WidgetContext): String {
 /**
  * A glowing wireframe car that leans, dives and squats with the G on it, over four patches that
  * swell and heat up as the weight moves onto each tyre. The brake lights come on when you brake.
+ * A bar under the word shows braking and acceleration: red to the left, green to the right, as
+ * the pedals sit.
  */
 @Composable
 internal fun WeightShiftWidget(ctx: WidgetContext, modifier: Modifier) {
@@ -208,8 +251,9 @@ internal fun WeightShiftWidget(ctx: WidgetContext, modifier: Modifier) {
     val scene = remember { WeightScene(ride) }
     val frame = rememberMotion { dt -> scene.step(ride, dt) }
     val (word, color) = doing(ctx.state)
+    val bar = GaugeBar("BRAKE" to "ACCEL") { eachFrame(frame) { scene.drawBar(this, p) } }
     Tile(modifier, label = "WEIGHT SHIFT") {
-        PictureGauge(totalG(ctx), "G", word, color, shape = 2 * WireCar.REACH_X / (WireCar.REACH_UP + WireCar.REACH_DOWN)) {
+        PictureGauge(totalG(ctx), "G", word, color, shape = 2 * WireCar.REACH_X / (WireCar.REACH_UP + WireCar.REACH_DOWN), bar = bar) {
             eachFrame(frame) { scene.draw(this, p, neon) }
         }
     }
@@ -219,12 +263,14 @@ private class WeightScene(start: Ride) {
     private val car = WireCar()
     private val pen = GlowPen()
     private val patch = Path()
+    private val track = Path()
     private val lat = Glide(start.lat)
     private val lon = Glide(start.lon)
     private val speed = Glide(start.speed)
     private var wheel = 0.4f
     private var sway = 0f
     private var rock = 0f
+    private var sweep = 0f
 
     init {
         step(start, 0f)
@@ -237,13 +283,51 @@ private class WeightScene(start: Ride) {
         wheel = (wheel + patternStep(showSpin(v, 8f), dt, TURN / 4)) % TURN
         sway = (sway + 0.3f * min(1f, v / 5f) * dt) % TURN // the view drifts a little while you drive
         rock = r.sweep * sin(r.sweepPhase * 2 * TURN) // the start-up sweep rocks the car on its springs
+        sweep = r.sweep
         return v > 0f || !lat.settled || !lon.settled || r.sweep > 0f
+    }
+
+    /**
+     * Braking fills the bar left from the zero mark in red, accelerating fills it right in green.
+     * Both run on one scale, so the same length is the same G, and the bar is full just where the
+     * car stops diving (a G of braking) or squatting ([SQUAT_FULL]). The start-up sweep fills both ways.
+     */
+    fun drawBar(scope: DrawScope, p: Palette) = with(scope) {
+        val w = size.width
+        val h = size.height
+        val thick = h * 0.7f
+        val top = (h - thick) / 2
+        val zero = w * DIVE_FULL / (DIVE_FULL + SQUAT_FULL)
+        val g = lon.value
+        val braking = max((-g / DIVE_FULL).coerceIn(0f, 1f), sweep) * zero
+        val accel = max((g / SQUAT_FULL).coerceIn(0f, 1f), sweep) * (w - zero)
+        // A soft glow round the lit part, then the bar itself, cut to a rounded track.
+        if (braking > 1f) drawRoundRect(p.red, Offset(zero - braking - top, 0f), Size(braking + top, h), CornerRadius(h / 2), alpha = 0.22f)
+        if (accel > 1f) drawRoundRect(p.green, Offset(zero, 0f), Size(accel + top, h), CornerRadius(h / 2), alpha = 0.22f)
+        track.rewind()
+        track.addRoundRect(RoundRect(0f, top, w, top + thick, CornerRadius(thick / 2)))
+        clipPath(track) {
+            drawRect(p.ledOff)
+            if (braking > 0f) drawRect(p.red, Offset(zero - braking, top), Size(braking, thick))
+            if (accel > 0f) drawRect(p.green, Offset(zero, top), Size(accel, thick))
+            // A notch every quarter of a G.
+            val notch = max(1.5f, thick * 0.16f)
+            var q = -DIVE_FULL + 0.25f
+            while (q < SQUAT_FULL - 0.01f) {
+                if (abs(q) > 0.01f) {
+                    val x = zero + q / (DIVE_FULL + SQUAT_FULL) * w
+                    drawLine(p.bg.copy(alpha = 0.7f), Offset(x, top), Offset(x, top + thick), notch)
+                }
+                q += 0.25f
+            }
+        }
+        drawLine(p.text, Offset(zero, 0f), Offset(zero, h), max(2f, h * 0.18f), cap = StrokeCap.Round)
     }
 
     fun draw(scope: DrawScope, p: Palette, neon: Color) = with(scope) {
         val m = min(size.width / (2 * WireCar.REACH_X), size.height / (WireCar.REACH_UP + WireCar.REACH_DOWN))
         val top = (size.height - m * (WireCar.REACH_UP + WireCar.REACH_DOWN)) / 2
-        car.pose((lat.value + rock).coerceIn(-1.2f, 1.2f), lon.value.coerceIn(-1f, 0.6f), wheel, 0.6f + 0.1f * sin(sway), m, size.width / 2, top + m * WireCar.REACH_UP)
+        car.pose((lat.value + rock).coerceIn(-1.2f, 1.2f), lon.value.coerceIn(-DIVE_FULL, SQUAT_FULL), wheel, 0.6f + 0.1f * sin(sway), m, size.width / 2, top + m * WireCar.REACH_UP)
         val line = (m * 0.027f).coerceAtLeast(1.2f)
         val n = WireCar.PATCH_POINTS
         for (i in 0 until 4) {
@@ -266,6 +350,12 @@ private class WeightScene(start: Ride) {
         pen.lines(this, car.body, car.body.size, neon, line)
         val braking = (-lon.value * 1.4f).coerceIn(0f, 1f)
         pen.lines(this, car.brakeLights, car.brakeLights.size, p.red, line * (1.4f + 2.2f * braking), 0.35f + 0.65f * braking)
+    }
+
+    private companion object {
+        /** The G of braking that dives the car (and fills the bar) all the way, and of accelerating that squats it. */
+        const val DIVE_FULL = 1f
+        const val SQUAT_FULL = 0.6f
     }
 }
 

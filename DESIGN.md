@@ -96,7 +96,9 @@ can be renamed and reset to its starting layout).
     can carry one past it (`patternStep`).
   - *What's real:* LIQUID G's surface sits at atan(cornering G), as water in the car would, so the
     marks on its rim are a true scale. WEIGHT SHIFT moves 71% of a side's weight per G of cornering and
-    42% of an axle's per G of braking, a typical saloon's proportions. NEON ROAD's bend comes from the
+    42% of an axle's per G of braking, a typical saloon's proportions. Its brake/accel bar is on one scale
+    either side of zero, full at 1 G of braking and 0.6 G of acceleration, where the car stops diving and
+    squatting, so its zero sits off centre. NEON ROAD's bend comes from the
     corner's radius (G over speed squared), and the sun from its real bearing and height.
   - *What's for show:* SPOOL is driven by acceleration. BRAKE GLOW adds up the energy your braking
     scrubs off and cools it in the airflow (`BrakeHeat`), but exaggerated: one hard stop from 60 mph

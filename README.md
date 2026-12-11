@@ -57,6 +57,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 - **Six gauges that move**, for your custom pages (*GAUGES* tab, 52 widgets in all):
   - **WEIGHT SHIFT:** a glowing wireframe car that leans in corners, dives under braking and squats
     under power. The patch under each tyre swells and turns amber, then red, as the weight moves onto it.
+    A bar under the word shows braking (red, filling left) and acceleration (green, filling right).
   - **LIQUID G:** a porthole of glowing liquid that sloshes up the side like a glass of water would.
     Its surface settles at the mark for your cornering G. Braking lifts it, accelerating drops it.
   - **NEON ROAD:** a neon road that rushes by at your speed and bends with your turns. The hills stay
