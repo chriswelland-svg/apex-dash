@@ -12,9 +12,9 @@ class ProfilesTest {
     private fun ids(order: List<String>) = DriveProfiles.all(order).map { it.id }
     private val five = listOf("drive", "g-force", "metrics", "custom-1", "custom-2")
 
-    @Test fun defaultOrderIsTheThreeBuiltInsThenTheTwoCustoms() {
+    @Test fun defaultOrderIsDriveGForceMetricsThenTrackDayAndCruise() {
         assertEquals(five, ids(DriveProfiles.defaultOrder))
-        assertEquals(listOf(false, false, false, true, true), DriveProfiles.all(DriveProfiles.defaultOrder).map { it.custom })
+        assertEquals(listOf("DRIVE", "G-FORCE", "METRICS", "TRACK DAY", "CRUISE"), DriveProfiles.all(DriveProfiles.defaultOrder).map { it.name })
     }
 
     @Test fun savedOrderIsKeptAndNothingIsLost() {
@@ -25,9 +25,48 @@ class ProfilesTest {
         assertEquals(five, ids(listOf("drive", "g-force", "metrics")))
     }
 
-    @Test fun customProfilesUseTheirOwnNames() {
-        val renamed = listOf(CustomLayouts.track().copy(name = "CANYON"), CustomLayouts.cruise())
-        assertEquals("CANYON", DriveProfiles.all(DriveProfiles.defaultOrder, renamed)[3].name)
+    @Test fun pagesUseTheirOwnNames() {
+        val renamed = CustomLayouts.defaults().map { if (it.id == CustomLayouts.TRACK || it.id == CustomLayouts.DRIVE) it.copy(name = "CANYON") else it }
+        val all = DriveProfiles.all(DriveProfiles.defaultOrder, renamed)
+        assertEquals("CANYON", all[0].name)
+        assertEquals("CANYON", all[3].name)
+    }
+
+    /** 2.0: DRIVE, G-FORCE and METRICS are laid out like any other page, and say what's on them until they're changed. */
+    @Test fun everyPageCanBeEditedAndSaysWhatsOnIt() {
+        val all = DriveProfiles.all(DriveProfiles.defaultOrder)
+        assertEquals(
+            listOf("Speed, G ball, heading, altitude", "Grip shape, peaks, last corner", "Pedal meters, steering dial", "Your own layout", "Your own layout"),
+            all.map { it.summary },
+        )
+        val drive = CustomLayouts.drive()
+        // Renaming it or taking its LED strip away doesn't change what's on it; taking a widget off does.
+        assertEquals("Speed, G ball, heading, altitude", CustomLayouts.summary(drive.copy(name = "DAILY", leds = false)))
+        val edited = drive.copy(widgets = WidgetGrid.remove(drive.widgets, 9))
+        assertEquals("Your own layout", CustomLayouts.summary(edited))
+        // The three that were fixed screens keep their thin LED strip; the others never had one.
+        assertEquals(listOf(true, true, true, false, false), CustomLayouts.defaults().map { it.leds })
+    }
+
+    /** As saved by 1.9: only TRACK DAY (edited) and CRUISE. The rest come back as they start, the edits stay. */
+    @Test fun aSaveFromBefore2Point0GainsTheFormerScreens() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val saved = """{"profile":"metrics","profileOrder":["metrics","drive","g-force","custom-1","custom-2"],"customProfiles":[
+            {"id":"custom-1","name":"CANYON","widgets":[{"id":1,"type":"SPEED","col":0,"row":0,"w":12,"h":6}]},
+            {"id":"custom-2","name":"CRUISE","widgets":[]}]}"""
+        val s = json.decodeFromString(AppSettings.serializer(), saved)
+        val pages = CustomLayouts.withDefaults(s.customProfiles)
+        assertEquals(five, pages.map { it.id })
+        assertEquals(listOf(CustomLayouts.drive(), CustomLayouts.gForce(), CustomLayouts.metrics()), pages.take(3))
+        assertEquals("CANYON", pages[3].name)
+        assertEquals(false, pages[3].leds)
+        assertTrue(pages[4].widgets.isEmpty())
+        val order = DriveProfiles.all(s.profileOrder, pages)
+        assertEquals(listOf("metrics", "drive", "g-force", "custom-1", "custom-2"), order.map { it.id })
+        assertEquals(0, DriveProfiles.indexOf(order, s.profile))
+        // An LED strip switched on or off is saved with the page.
+        val round = json.decodeFromString(AppSettings.serializer(), json.encodeToString(AppSettings.serializer(), s.copy(customProfiles = pages.map { it.copy(leds = !it.leds) })))
+        assertEquals(listOf(false, false, false, true, true), round.customProfiles.map { it.leds })
     }
 
     @Test fun steppingWrapsRoundBothWays() {
@@ -96,11 +135,12 @@ class ProfilesTest {
             w(3, WidgetType.PEAK_G, 11, 5, 2, 2), // off the grid: dropped
             w(4, WidgetType.G_BALL, 4, 0, 2, 2),  // under its minimum: dropped
         ))
-        val fixed = CustomLayouts.withDefaults(listOf(broken))
-        assertEquals(listOf("custom-1", "custom-2"), fixed.map { it.id })
-        assertEquals(listOf(1), fixed[0].widgets.map { it.id })
-        assertEquals("MY PAGE WITH A", fixed[0].name)
-        assertEquals(CustomLayouts.cruise(), fixed[1])
+        val fixed = CustomLayouts.withDefaults(listOf(broken)).associateBy { it.id }
+        assertEquals(five.toSet(), fixed.keys)
+        assertEquals(listOf(1), fixed.getValue("custom-1").widgets.map { it.id })
+        assertEquals("MY PAGE WITH A", fixed.getValue("custom-1").name)
+        assertEquals(CustomLayouts.cruise(), fixed["custom-2"])
+        assertEquals(CustomLayouts.drive(), fixed["drive"])
     }
 
     @Test fun everyWidgetHasSaneSizesAndOneTab() {

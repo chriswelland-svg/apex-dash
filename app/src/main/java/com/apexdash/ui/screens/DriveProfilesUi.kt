@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import com.apexdash.data.CustomProfile
 import com.apexdash.data.DriveProfile
 import com.apexdash.data.DriveProfiles
-import com.apexdash.data.PlacedWidget
 import com.apexdash.data.WidgetGrid
 import com.apexdash.data.WidgetType
 import com.apexdash.ui.components.DText
@@ -173,9 +172,8 @@ fun ProfileFlash(trigger: Int, name: String, count: Int, index: Int, forceVisibl
 private const val FLASH_MS = 900L
 
 /**
- * Holding DRIVE opens this beside the rail: every profile with a sketch of its layout (custom
- * profiles drawn from their actual widgets, with an EDIT button). Tap one to jump to it; tap
- * anywhere else (or Back) to close.
+ * Holding DRIVE opens this beside the rail: every page with a sketch of its layout, drawn from its
+ * actual widgets, and an EDIT button. Tap one to jump to it; tap anywhere else (or Back) to close.
  */
 @Composable
 fun ProfileMenu(
@@ -184,8 +182,8 @@ fun ProfileMenu(
     swipe: Boolean,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
-    custom: List<CustomProfile> = emptyList(),
-    onEdit: (String) -> Unit = {},
+    pages: List<CustomProfile>,
+    onEdit: (String) -> Unit,
 ) {
     val p = LocalPalette.current
     val current = DriveProfiles.indexOf(profiles, currentId)
@@ -210,8 +208,7 @@ fun ProfileMenu(
             VSpace(10f)
             profiles.forEachIndexed { i, profile ->
                 if (i > 0) VSpace(8f)
-                val layout = custom.firstOrNull { it.id == profile.id }?.widgets
-                ProfileRow(profile, i == current, layout, if (profile.custom) ({ onEdit(profile.id) }) else null) { onPick(profile.id) }
+                ProfileRow(profile, i == current, pages.firstOrNull { it.id == profile.id }, { onEdit(profile.id) }) { onPick(profile.id) }
             }
             VSpace(12f)
             DText(
@@ -223,7 +220,7 @@ fun ProfileMenu(
 }
 
 @Composable
-private fun ProfileRow(profile: DriveProfile, selected: Boolean, layout: List<PlacedWidget>?, onEdit: (() -> Unit)?, onClick: () -> Unit) {
+private fun ProfileRow(profile: DriveProfile, selected: Boolean, page: CustomProfile?, onEdit: () -> Unit, onClick: () -> Unit) {
     val p = LocalPalette.current
     val shape = controlShape()
     Row(
@@ -239,7 +236,7 @@ private fun ProfileRow(profile: DriveProfile, selected: Boolean, layout: List<Pl
     ) {
         val sketch = if (selected) p.accent else p.label
         Canvas(Modifier.width(96.u).height(56.u)) {
-            if (layout != null) layoutSketch(layout, sketch, p) else profileSketch(profile.id, sketch, p)
+            if (page != null) layoutSketch(page, sketch, p)
         }
         HSpace(16f)
         Column(Modifier.weight(1f)) {
@@ -251,31 +248,37 @@ private fun ProfileRow(profile: DriveProfile, selected: Boolean, layout: List<Pl
             Label("SHOWING", color = p.accent, size = 14f)
             HSpace(10f)
         }
-        if (onEdit != null) {
-            Box(
-                Modifier
-                    .height(52.u)
-                    .clip(shape)
-                    .background(p.tileHi)
-                    .border(1.u, p.accent, shape)
-                    .clickable(onClick = onEdit)
-                    .padding(horizontal = 16.u),
-                contentAlignment = Alignment.Center,
-            ) { DText("EDIT", 19f, color = p.accent, weight = FontWeight.Bold, tracking = 0.08f) }
-        }
+        Box(
+            Modifier
+                .height(52.u)
+                .clip(shape)
+                .background(p.tileHi)
+                .border(1.u, p.accent, shape)
+                .clickable(onClick = onEdit)
+                .padding(horizontal = 16.u),
+            contentAlignment = Alignment.Center,
+        ) { DText("EDIT", 19f, color = p.accent, weight = FontWeight.Bold, tracking = 0.08f) }
     }
 }
 
-/** A thumbnail of a custom layout: each widget as a box, the G ball as a circle, speed as a block. */
-private fun DrawScope.layoutSketch(widgets: List<PlacedWidget>, ink: Color, p: Palette) {
-    val cw = size.width / WidgetGrid.COLS
-    val ch = size.height / WidgetGrid.ROWS
+/**
+ * A thumbnail of a page: its LED strip, if it has one, and each widget as a box, with the G ball as
+ * a circle, speed as a block and an LED bar lit.
+ */
+private fun DrawScope.layoutSketch(page: CustomProfile, ink: Color, p: Palette) {
     val inset = size.height / 40f
     val outline = p.label.copy(alpha = 0.55f)
     val r = CornerRadius(size.height / 24f)
-    for (w in widgets) {
+    val top = if (page.leds) size.height * 0.12f else 0f
+    if (page.leds) {
+        drawRoundRect(ink.copy(alpha = 0.8f), Offset(0f, 0f), Size(size.width * 0.55f, size.height * 0.06f), r)
+        drawRoundRect(outline, Offset(size.width * 0.57f, 0f), Size(size.width * 0.43f, size.height * 0.06f), r)
+    }
+    val cw = size.width / WidgetGrid.COLS
+    val ch = (size.height - top) / WidgetGrid.ROWS
+    for (w in page.widgets) {
         val x = w.col * cw + inset
-        val y = w.row * ch + inset
+        val y = top + w.row * ch + inset
         val ww = w.w * cw - 2 * inset
         val hh = w.h * ch - 2 * inset
         when (w.type) {
@@ -286,48 +289,6 @@ private fun DrawScope.layoutSketch(widgets: List<PlacedWidget>, ink: Color, p: P
             WidgetType.G_BALL -> drawCircle(ink, minOf(ww, hh) * 0.36f, Offset(x + ww / 2, y + hh / 2), style = Stroke(inset * 2f))
             WidgetType.SPEED -> drawRoundRect(ink, Offset(x + ww * 0.28f, y + hh * 0.3f), Size(ww * 0.44f, hh * 0.4f), r)
             else -> Unit
-        }
-    }
-}
-
-/** A thumbnail of each built-in profile's layout: tiles as outlines, the main gauge in [ink]. */
-private fun DrawScope.profileSketch(id: String, ink: Color, p: Palette) {
-    val w = size.width
-    val h = size.height
-    val hair = h / 40f
-    val outline = p.label.copy(alpha = 0.55f)
-    val r = CornerRadius(h / 24f)
-    fun box(x: Float, y: Float, bw: Float, bh: Float) =
-        drawRoundRect(outline, Offset(x * w, y * h), Size(bw * w, bh * h), r, style = Stroke(hair * 1.5f))
-    // The LED strip every profile has across the top.
-    drawRoundRect(ink.copy(alpha = 0.8f), Offset(0f, 0f), Size(w * 0.55f, h * 0.06f), r)
-    drawRoundRect(outline, Offset(w * 0.57f, 0f), Size(w * 0.43f, h * 0.06f), r)
-    when (id) {
-        DriveProfiles.G_FORCE -> {
-            box(0f, 0.12f, 0.48f, 0.88f)
-            drawCircle(ink, h * 0.3f, Offset(w * 0.24f, h * 0.56f), style = Stroke(hair * 2f))
-            drawCircle(ink, h * 0.06f, Offset(w * 0.3f, h * 0.62f))
-            for (row in 0 until 3) for (col in 0 until 2) box(0.52f + col * 0.245f, 0.12f + row * 0.215f, 0.225f, 0.19f)
-            box(0.52f, 0.77f, 0.48f, 0.23f)
-        }
-        DriveProfiles.METRICS -> {
-            box(0f, 0.12f, 0.15f, 0.88f)
-            box(0.17f, 0.12f, 0.15f, 0.88f)
-            drawRoundRect(p.green, Offset(w * 0.03f, h * 0.55f), Size(w * 0.09f, h * 0.4f), r)
-            drawRoundRect(p.red, Offset(w * 0.2f, h * 0.4f), Size(w * 0.09f, h * 0.55f), r)
-            box(0.34f, 0.12f, 0.38f, 0.88f)
-            drawArc(ink, 150f, 240f, false, Offset(w * 0.4f, h * 0.24f), Size(w * 0.26f, w * 0.26f), style = Stroke(hair * 2.5f))
-            box(0.74f, 0.12f, 0.26f, 0.43f)
-            box(0.74f, 0.57f, 0.26f, 0.43f)
-        }
-        else -> {
-            box(0f, 0.12f, 0.28f, 0.66f)
-            drawCircle(ink, h * 0.2f, Offset(w * 0.14f, h * 0.45f), style = Stroke(hair * 2f))
-            box(0.3f, 0.12f, 0.42f, 0.66f)
-            drawRoundRect(ink, Offset(w * 0.42f, h * 0.3f), Size(w * 0.18f, h * 0.3f), r)
-            box(0.74f, 0.12f, 0.26f, 0.32f)
-            box(0.74f, 0.46f, 0.26f, 0.32f)
-            for (k in 0 until 5) box(k * 0.204f, 0.82f, 0.184f, 0.18f)
         }
     }
 }

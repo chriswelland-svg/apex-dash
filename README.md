@@ -17,9 +17,27 @@ stays plugged in.
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
 
-**Download:** `Apex-1.9.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+**Download:** `Apex-2.0.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
 (2.0 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 2.0**
+- **Every page is yours to edit**, DRIVE, G-FORCE and METRICS included. They're now laid out from the
+  same widgets as TRACK DAY and CRUISE and look as they did. Hold any page (or tap EDIT beside it in the
+  DRIVE menu) to move, resize, remove or add widgets, rename it, or **RESET** it to how Apex first set it out.
+  - **LEDS** on the editing toolbar turns the strip across the top of the page on or off. DRIVE,
+    G-FORCE and METRICS start with it on. On every page it shows what *Setup > LED bar* picks (G load,
+    speed or off); G-FORCE and METRICS used to show G load whatever that said.
+  - The G ball shows its two G numbers underneath when there's room, or the grip-shape key when it's
+    wide and short.
+  - A big SPEED widget says when location is off or the GPS is still searching, with an **ALLOW GPS**
+    button, as the Drive screen did.
+  - G-FORCE's 30-second G graph didn't fit the grid alongside everything else. It's **G GRAPH** in the
+    picker's *G-FORCE* tab, and goes in the space of two of the small tiles.
+  - Your page order, the page you were on, and your TRACK DAY and CRUISE layouts all carry over.
+- **WEIGHT SHIFT** has a bar under the word with zero in the middle: braking fills it red to the left,
+  acceleration green to the right. Each side is full at its own limit, 1 G of braking or 0.6 G of
+  acceleration, the points where the car stops diving and squatting.
 
 **New in 1.9**
 - **Ten new widgets**, 62 in all, for things other dashes could tell you and this one couldn't. They're in
@@ -57,7 +75,6 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 - **Six gauges that move**, for your custom pages (*GAUGES* tab, 52 widgets in all):
   - **WEIGHT SHIFT:** a glowing wireframe car that leans in corners, dives under braking and squats
     under power. The patch under each tyre swells and turns amber, then red, as the weight moves onto it.
-    A bar under the word shows braking (red, filling left) and acceleration (green, filling right).
   - **LIQUID G:** a porthole of glowing liquid that sloshes up the side like a glass of water would.
     Its surface settles at the mark for your cornering G. Braking lifts it, accelerating drops it.
   - **NEON ROAD:** a neon road that rushes by at your speed and bends with your turns. The hills stay
@@ -213,7 +230,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-1.9.0.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-2.0.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -283,12 +300,12 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 136 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 138 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
 catalogue, the sun, climb, reading the head unit's temperature sensors, what moves the moving gauges, the co-driver on 40 made-up
-mountain roads, tilt from a head unit at an odd angle, and learning a car's gears from a log) and the 127 screen renders (every screen, all five skins,
-night mode, track mode, the start-up sweep, the profile menu, custom profiles and their editor,
+mountain roads, tilt from a head unit at an odd angle, and learning a car's gears from a log) and the 130 screen renders (every screen, all five skins,
+night mode, track mode, the start-up sweep, the profile menu, every profile and its editor,
 every widget at its smallest, wide and short ones, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully
 on (the engine tests and the app build are unaffected). GitHub runs everything, renders included,

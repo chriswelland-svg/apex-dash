@@ -15,7 +15,7 @@ enum class WidgetCategory(val title: String) {
 }
 
 /**
- * Everything that can go on a custom profile. Sizes are in grid cells (12 x 6 across the dash):
+ * Everything that can go on a page. Sizes are in grid cells (12 x 6 across the dash):
  * a widget can't be made smaller than [minW] x [minH], and is added at [defW] x [defH].
  * Never rename or remove an entry: saved pages refer to them by name.
  */
@@ -139,15 +139,71 @@ data class PlacedWidget(val id: Int, val type: WidgetType, val col: Int, val row
         max(0, min(right, o.right) - max(col, o.col)) * max(0, min(bottom, o.bottom) - max(row, o.row))
 }
 
-/** A profile the user lays out. */
+/**
+ * A page of the DRIVE tab, laid out by the user. With [leds], a thin LED strip runs across the top
+ * of the page, above the grid, as it did on the fixed screens before 2.0.
+ */
 @Serializable
-data class CustomProfile(val id: String, val name: String, val widgets: List<PlacedWidget>)
+data class CustomProfile(val id: String, val name: String, val widgets: List<PlacedWidget>, val leds: Boolean = false)
 
-/** The two custom profiles and the layouts they start with. */
+/**
+ * The DRIVE tab's pages and the layouts they start with. Until 2.0, DRIVE, G-FORCE and METRICS were
+ * fixed screens; now they're laid out like the rest, from the widgets those screens were made of.
+ * They keep their ids, so a saved order and selection still find them, and a save from before 2.0
+ * gains them as they start.
+ */
 object CustomLayouts {
+    const val DRIVE = DriveProfiles.DRIVE
+    const val G_FORCE = DriveProfiles.G_FORCE
+    const val METRICS = DriveProfiles.METRICS
     const val TRACK = "custom-1"
     const val CRUISE = "custom-2"
     const val MAX_NAME = 14
+
+    /** Speed in the middle, the G ball and its readouts, heading and altitude, and the trip along the bottom. */
+    fun drive() = CustomProfile(
+        DRIVE, "DRIVE",
+        listOf(
+            PlacedWidget(1, WidgetType.G_BALL, 0, 0, 4, 5),
+            PlacedWidget(2, WidgetType.SPEED, 4, 0, 5, 5),
+            PlacedWidget(3, WidgetType.HEADING, 9, 0, 3, 3),
+            PlacedWidget(4, WidgetType.ALTITUDE, 9, 3, 3, 2),
+            PlacedWidget(5, WidgetType.TRIP, 0, 5, 3, 1),
+            PlacedWidget(6, WidgetType.DRIVE_TIME, 3, 5, 3, 1),
+            PlacedWidget(7, WidgetType.AVG_SPEED, 6, 5, 2, 1),
+            PlacedWidget(8, WidgetType.MAX_SPEED, 8, 5, 2, 1),
+            PlacedWidget(9, WidgetType.PEAK_G, 10, 5, 2, 1),
+        ),
+        leds = true,
+    )
+
+    /** A big G ball with your grip shape, the G each way, the drive's peaks, and the last corner and braking. */
+    fun gForce() = CustomProfile(
+        G_FORCE, "G-FORCE",
+        listOf(
+            PlacedWidget(1, WidgetType.G_BALL, 0, 0, 6, 6),
+            PlacedWidget(2, WidgetType.LATERAL_G, 6, 0, 3, 2),
+            PlacedWidget(3, WidgetType.LONG_G, 9, 0, 3, 2),
+            PlacedWidget(4, WidgetType.TOTAL_G, 6, 2, 3, 2),
+            PlacedWidget(5, WidgetType.MAX_G, 9, 2, 3, 2),
+            PlacedWidget(6, WidgetType.LAST_CORNER, 6, 4, 3, 2),
+            PlacedWidget(7, WidgetType.LAST_BRAKE, 9, 4, 3, 2),
+        ),
+        leds = true,
+    )
+
+    /** Accelerator and brake meters, the steering dial, speed and the lateral bar, after the GT-R's display. */
+    fun metrics() = CustomProfile(
+        METRICS, "METRICS",
+        listOf(
+            PlacedWidget(1, WidgetType.ACCEL_METER, 0, 0, 2, 6),
+            PlacedWidget(2, WidgetType.BRAKE_METER, 2, 0, 2, 6),
+            PlacedWidget(3, WidgetType.STEERING, 4, 0, 5, 6),
+            PlacedWidget(4, WidgetType.SPEED, 9, 0, 3, 3),
+            PlacedWidget(5, WidgetType.LATERAL_BAR, 9, 3, 3, 3),
+        ),
+        leds = true,
+    )
 
     /** A track page: big G ball, the running lap and delta, speed and the last corner. */
     fun track() = CustomProfile(
@@ -171,9 +227,23 @@ object CustomLayouts {
         ),
     )
 
-    fun defaults(): List<CustomProfile> = listOf(track(), cruise())
+    fun defaults(): List<CustomProfile> = listOf(drive(), gForce(), metrics(), track(), cruise())
 
     fun default(id: String): CustomProfile? = defaults().firstOrNull { it.id == id }
+
+    /**
+     * What the DRIVE menu says under a page's name: what's on it, for a page that came with Apex and
+     * still has the widgets it started with, or "Your own layout".
+     */
+    fun summary(p: CustomProfile): String {
+        val start = when (p.id) {
+            DRIVE -> "Speed, G ball, heading, altitude"
+            G_FORCE -> "Grip shape, peaks, last corner"
+            METRICS -> "Pedal meters, steering dial"
+            else -> null
+        }
+        return if (start != null && p.widgets == default(p.id)?.widgets) start else "Your own layout"
+    }
 
     /** The saved profiles, with any missing one restored to its starting layout. */
     fun withDefaults(saved: List<CustomProfile>): List<CustomProfile> =

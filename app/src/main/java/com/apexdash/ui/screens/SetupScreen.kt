@@ -105,7 +105,7 @@ fun SetupScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("G READOUTS", "Hold each peak for 1.5 s so it's easy to read, or show live values.", listOf("HOLD PEAK", "LIVE"),
                     if (settings.gHold) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(gHold = i == 0) } }
-                Setting("LED BAR", "What the strip across the top shows on the Drive screen.", listOf("G-LOAD", "SPEED", "OFF"),
+                Setting("LED BAR", "What the LED strip shows, along the top of a page or as a widget.", listOf("G-LOAD", "SPEED", "OFF"),
                     settings.ledMode.ordinal, Modifier.weight(1f)) { i -> actions.update { it.copy(ledMode = LedMode.entries[i]) } }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {

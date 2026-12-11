@@ -73,6 +73,7 @@ import com.apexdash.ui.components.ButtonStyle
 import com.apexdash.ui.components.DText
 import com.apexdash.ui.components.DashButton
 import com.apexdash.ui.components.Label
+import com.apexdash.ui.components.LedBar
 import com.apexdash.ui.components.LocalMotionFps
 import com.apexdash.ui.components.Segmented
 import com.apexdash.ui.components.Tile
@@ -116,8 +117,8 @@ private fun handleRect(r: Rect, size: Float) = Rect(r.right - size, r.bottom - s
 private fun chipCenter(r: Rect, radius: Float) = Offset(r.right - radius * 1.5f, r.top + radius * 1.5f)
 
 /**
- * A custom profile: its widgets on the 12 x 6 grid. Hold anywhere on it to start editing. While
- * [editing], a faint grid shows, every widget gets a dashed outline, and:
+ * A DRIVE page: its widgets on the 12 x 6 grid, under a thin LED strip if it has one. Hold anywhere
+ * on it to start editing. While [editing], a faint grid shows, every widget gets a dashed outline, and:
  * - drag a widget to move it; it snaps to the grid, the drop spot outlined orange (or red if it
  *   won't fit), and dropping it on another widget swaps the two when both fit;
  * - tap a widget to select it, then drag its orange corner to resize it (live, cell by cell) or
@@ -135,6 +136,27 @@ fun CustomProfilePage(
     onHold: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    Column(modifier.fillMaxSize().then(if (editing) Modifier else Modifier.holdToEdit(onHold))) {
+        if (profile.leds) {
+            LedBar(ledLevel(ctx), Modifier.fillMaxWidth().height(LED_STRIP.u))
+            VSpace(GRID_GAP)
+        }
+        WidgetGridArea(profile, ctx, editing, selected, onSelect, onLayout)
+    }
+}
+
+/** How tall a page's LED strip is, as on the fixed screens before 2.0. */
+private const val LED_STRIP = 18f
+
+@Composable
+private fun ColumnScope.WidgetGridArea(
+    profile: CustomProfile,
+    ctx: WidgetContext,
+    editing: Boolean,
+    selected: Int?,
+    onSelect: (Int?) -> Unit,
+    onLayout: (List<PlacedWidget>) -> Unit,
+) {
     val p = LocalPalette.current
     val density = LocalDensity.current
     var drag by remember(profile.id) { mutableStateOf<DragPreview?>(null) }
@@ -143,7 +165,7 @@ fun CustomProfilePage(
     val chipDp = 19.u
     val strokeDp = 2.u
     val cornerDp = 7.u
-    BoxWithConstraints(modifier.fillMaxSize().then(if (editing) Modifier else Modifier.holdToEdit(onHold))) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val geo = with(density) { GridGeometry(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), gapDp.toPx()) }
         val widgets = profile.widgets
         val d = drag
@@ -378,14 +400,17 @@ private const val HOLD_EXTRA_MS = 300L
 
 /**
  * While editing, the rail becomes the editing toolbar: big buttons where the tabs were, so the
- * page itself stays exactly as it looks when driving.
+ * page itself stays exactly as it looks when driving. LEDS puts the thin LED strip across the top
+ * of the page, or takes it away.
  */
 @Composable
 fun ColumnScope.EditRail(
     name: String,
     canUndo: Boolean,
+    leds: Boolean,
     onAdd: () -> Unit,
     onUndo: () -> Unit,
+    onLeds: () -> Unit,
     onRename: () -> Unit,
     onReset: () -> Unit,
     onDone: () -> Unit,
@@ -403,6 +428,8 @@ fun ColumnScope.EditRail(
     VSpace(8f)
     RailAction("UNDO", onUndo, enabled = canUndo)
     VSpace(8f)
+    RailAction(if (leds) "LEDS ON" else "LEDS OFF", onLeds, accentText = leds, size = 18f)
+    VSpace(8f)
     RailAction("NAME", onRename)
     VSpace(8f)
     RailAction("RESET", onReset)
@@ -411,7 +438,7 @@ fun ColumnScope.EditRail(
 }
 
 @Composable
-private fun RailAction(label: String, onClick: () -> Unit, enabled: Boolean = true, filled: Boolean = false, accentText: Boolean = false) {
+private fun RailAction(label: String, onClick: () -> Unit, enabled: Boolean = true, filled: Boolean = false, accentText: Boolean = false, size: Float = 21f) {
     val p = LocalPalette.current
     val shape = controlShape()
     Box(
@@ -425,7 +452,7 @@ private fun RailAction(label: String, onClick: () -> Unit, enabled: Boolean = tr
         contentAlignment = Alignment.Center,
     ) {
         DText(
-            label, 21f, weight = FontWeight.Bold, tracking = 0.08f,
+            label, size, weight = FontWeight.Bold, tracking = 0.08f,
             color = when {
                 filled -> p.onAccent
                 !enabled -> p.faint

@@ -288,19 +288,19 @@ private class WeightScene(start: Ride) {
     }
 
     /**
-     * Braking fills the bar left from the zero mark in red, accelerating fills it right in green.
-     * Both run on one scale, so the same length is the same G, and the bar is full just where the
-     * car stops diving (a G of braking) or squatting ([SQUAT_FULL]). The start-up sweep fills both ways.
+     * Braking fills the bar left from the zero mark in the middle, in red; accelerating fills it right,
+     * in green. Each half is full just where the car stops diving (a G of braking) or squatting
+     * ([SQUAT_FULL]), with a notch at every quarter of the way. The start-up sweep fills both ways.
      */
     fun drawBar(scope: DrawScope, p: Palette) = with(scope) {
         val w = size.width
         val h = size.height
         val thick = h * 0.7f
         val top = (h - thick) / 2
-        val zero = w * DIVE_FULL / (DIVE_FULL + SQUAT_FULL)
+        val zero = w / 2
         val g = lon.value
         val braking = max((-g / DIVE_FULL).coerceIn(0f, 1f), sweep) * zero
-        val accel = max((g / SQUAT_FULL).coerceIn(0f, 1f), sweep) * (w - zero)
+        val accel = max((g / SQUAT_FULL).coerceIn(0f, 1f), sweep) * zero
         // A soft glow round the lit part, then the bar itself, cut to a rounded track.
         if (braking > 1f) drawRoundRect(p.red, Offset(zero - braking - top, 0f), Size(braking + top, h), CornerRadius(h / 2), alpha = 0.22f)
         if (accel > 1f) drawRoundRect(p.green, Offset(zero, 0f), Size(accel + top, h), CornerRadius(h / 2), alpha = 0.22f)
@@ -310,15 +310,10 @@ private class WeightScene(start: Ride) {
             drawRect(p.ledOff)
             if (braking > 0f) drawRect(p.red, Offset(zero - braking, top), Size(braking, thick))
             if (accel > 0f) drawRect(p.green, Offset(zero, top), Size(accel, thick))
-            // A notch every quarter of a G.
             val notch = max(1.5f, thick * 0.16f)
-            var q = -DIVE_FULL + 0.25f
-            while (q < SQUAT_FULL - 0.01f) {
-                if (abs(q) > 0.01f) {
-                    val x = zero + q / (DIVE_FULL + SQUAT_FULL) * w
-                    drawLine(p.bg.copy(alpha = 0.7f), Offset(x, top), Offset(x, top + thick), notch)
-                }
-                q += 0.25f
+            for (q in 1..3) for (side in -1..1 step 2) {
+                val x = zero + side * zero * q / 4f
+                drawLine(p.bg.copy(alpha = 0.7f), Offset(x, top), Offset(x, top + thick), notch)
             }
         }
         drawLine(p.text, Offset(zero, 0f), Offset(zero, h), max(2f, h * 0.18f), cap = StrokeCap.Round)
