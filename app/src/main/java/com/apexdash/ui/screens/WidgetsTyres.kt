@@ -113,18 +113,35 @@ private fun quietWheels(ctx: WidgetContext, t: TyresState): Set<Wheel> {
 
 /**
  * Every tyre widget starts here: with no sensors set up, or Bluetooth out of reach before any were heard, it
- * says so (and what to do) instead of drawing [content], which is given the Bluetooth problem if there is one.
+ * says so (and what to do) instead of drawing [content]. [content] is given the Bluetooth problem if there is
+ * one, a [Titles] to fit its title row, and the modifier to draw its tile with.
  */
 @Composable
-private fun WithTyres(label: String, ctx: WidgetContext, t: TyresState, modifier: Modifier, content: @Composable (problem: TyreScan?) -> Unit) {
-    val problem = problemOf(t)
-    if (t.assigned.isEmpty() || (problem != null && t.wheels.isEmpty())) TyreHelp(label, ctx, problem, modifier) else content(problem)
+private fun WithTyres(label: String, ctx: WidgetContext, t: TyresState, modifier: Modifier, content: @Composable (problem: TyreScan?, titles: Titles, tile: Modifier) -> Unit) {
+    BoxWithConstraints(modifier) {
+        val titles = Titles(label, maxWidth.value / LocalDims.current.scale)
+        val problem = problemOf(t)
+        if (t.assigned.isEmpty() || (problem != null && t.wheels.isEmpty())) {
+            TyreHelp(label, ctx, problem, titles, Modifier.fillMaxSize())
+        } else {
+            content(problem, titles, Modifier.fillMaxSize())
+        }
+    }
 }
 
+/** A tile's title row [wU] wide: what goes on its right, if it fits beside [label] (titles are spaced-out capitals). */
+private class Titles(private val label: String, private val wU: Float) {
+    fun right(text: String?): String? = text?.takeIf { (label.length + it.length) * TITLE_CHAR_U + TITLE_ROOM_U <= wU }
+}
+
+/** About how wide a title's letter is, and the padding and gap round a title row, in design units. */
+private const val TITLE_CHAR_U = 9.4f
+private const val TITLE_ROOM_U = 44f
+
 @Composable
-private fun TyreHelp(label: String, ctx: WidgetContext, problem: TyreScan?, modifier: Modifier) {
+private fun TyreHelp(label: String, ctx: WidgetContext, problem: TyreScan?, titles: Titles, modifier: Modifier) {
     val p = LocalPalette.current
-    Tile(modifier, label = label, labelRight = problem?.words ?: "NO SENSORS", labelRightColor = if (problem != null) p.amber else p.label) {
+    Tile(modifier, label = label, labelRight = titles.right(problem?.words ?: "NO SENSORS"), labelRightColor = if (problem != null) p.amber else p.label) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val d = LocalDims.current
             val wU = maxWidth.value / d.scale
@@ -219,12 +236,12 @@ internal fun TyresWidget(ctx: WidgetContext, modifier: Modifier) {
     val t = tyresOf(ctx)
     val units = ctx.units
     val quiet = quietWheels(ctx, t)
-    WithTyres("TYRES", ctx, t, modifier) { problem ->
+    WithTyres("TYRES", ctx, t, modifier) { problem, titles, tile ->
         val unit = Fmt.pressureUnit(units)
         Tile(
-            modifier, label = "TYRES",
-            labelRight = problem?.words ?: if (t.demo) "DEMO · $unit" else unit,
-            labelRightColor = if (problem != null) p.amber else if (t.demo) p.blue else p.label,
+            tile, label = "TYRES",
+            labelRight = titles.right(problem?.words) ?: if (t.demo) "DEMO · $unit" else unit,
+            labelRightColor = if (titles.right(problem?.words) != null) p.amber else if (t.demo) p.blue else p.label,
         ) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val d = LocalDims.current
@@ -267,8 +284,8 @@ internal fun TyreTempsWidget(ctx: WidgetContext, modifier: Modifier) {
     val p = LocalPalette.current
     val t = tyresOf(ctx)
     val units = ctx.units
-    WithTyres("TYRE TEMPS", ctx, t, modifier) { problem ->
-        Tile(modifier, label = "TYRE TEMPS", labelRight = problem?.words ?: "AT VALVE", labelRightColor = if (problem != null) p.amber else p.label) {
+    WithTyres("TYRE TEMPS", ctx, t, modifier) { problem, titles, tile ->
+        Tile(tile, label = "TYRE TEMPS", labelRight = titles.right(problem?.words ?: "AT VALVE"), labelRightColor = if (problem != null) p.amber else p.label) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val d = LocalDims.current
                 val wU = maxWidth.value / d.scale
@@ -305,8 +322,8 @@ internal fun TyreGainWidget(ctx: WidgetContext, modifier: Modifier) {
     val p = LocalPalette.current
     val t = tyresOf(ctx)
     val units = ctx.units
-    WithTyres("PRESSURE GAIN", ctx, t, modifier) { problem ->
-        Tile(modifier, label = "PRESSURE GAIN", labelRight = problem?.words ?: "FROM COLD", labelRightColor = if (problem != null) p.amber else p.label) {
+    WithTyres("PRESSURE GAIN", ctx, t, modifier) { problem, titles, tile ->
+        Tile(tile, label = "PRESSURE GAIN", labelRight = titles.right(problem?.words ?: "FROM COLD"), labelRightColor = if (problem != null) p.amber else p.label) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val d = LocalDims.current
                 val wU = maxWidth.value / d.scale
@@ -380,9 +397,9 @@ internal fun LowestTyreWidget(ctx: WidgetContext, modifier: Modifier) {
     val p = LocalPalette.current
     val t = tyresOf(ctx)
     val units = ctx.units
-    WithTyres("LOWEST TYRE", ctx, t, modifier) { problem ->
+    WithTyres("LOWEST TYRE", ctx, t, modifier) { problem, titles, tile ->
         val low = t.lowest()
-        BoxWithConstraints(modifier) {
+        BoxWithConstraints(tile) {
             val d = LocalDims.current
             val tall = maxHeight.value / d.scale >= 170f
             val wide = maxWidth.value / d.scale >= 300f
@@ -390,7 +407,7 @@ internal fun LowestTyreWidget(ctx: WidgetContext, modifier: Modifier) {
             ValueTile(
                 "LOWEST TYRE", low?.let { Fmt.pressure(it.kpa, units) } ?: "—", Fmt.pressureUnit(units), Modifier.fillMaxSize(),
                 valueColor = if (low == null) p.faint else alertColor(low.alert, p),
-                labelRight = problem?.words ?: where, labelRightColor = if (problem != null) p.amber else p.accent,
+                labelRight = titles.right(problem?.words) ?: where, labelRightColor = if (titles.right(problem?.words) != null) p.amber else p.accent,
                 fitAs = pressureFit(units),
                 sub = if (!tall) null else low?.alert?.word ?: "WARNS UNDER ${Fmt.pressure(t.lowKpa, units)}",
             )
@@ -409,12 +426,12 @@ internal fun TyreBalanceWidget(ctx: WidgetContext, modifier: Modifier) {
     val p = LocalPalette.current
     val t = tyresOf(ctx)
     val units = ctx.units
-    WithTyres("TYRE BALANCE", ctx, t, modifier) { problem ->
+    WithTyres("TYRE BALANCE", ctx, t, modifier) { problem, titles, tile ->
         val b = t.balance()
-        Tile(modifier, label = "TYRE BALANCE", labelRight = problem?.words ?: Fmt.pressureUnit(units), labelRightColor = if (problem != null) p.amber else p.label) {
+        Tile(tile, label = "TYRE BALANCE", labelRight = titles.right(problem?.words ?: Fmt.pressureUnit(units)), labelRightColor = if (problem != null) p.amber else p.label) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val d = LocalDims.current
-                val wide = maxWidth.value / d.scale >= maxHeight.value / d.scale * 1.4f
+                val wide = maxWidth.value / d.scale >= maxHeight.value / d.scale * 1.1f
                 val stat: @Composable (String, Double?, String, String, Modifier) -> Unit = { label, kpa, more, less, m ->
                     val words = when {
                         kpa == null -> "WAITING"
@@ -456,7 +473,7 @@ internal fun TyreCheckWidget(ctx: WidgetContext, modifier: Modifier) {
     val units = ctx.units
     val clock = ctx.clock.collectAsStateWithLifecycle()
     val seconds by remember { derivedStateOf { clock.value / 1000 } }
-    WithTyres("TYRE CHECK", ctx, t, modifier) { problem ->
+    WithTyres("TYRE CHECK", ctx, t, modifier) { problem, titles, tile ->
         val worst = t.worst()
         val (right, rightColor) = when {
             problem != null -> problem.words to p.amber
@@ -466,7 +483,10 @@ internal fun TyreCheckWidget(ctx: WidgetContext, modifier: Modifier) {
         }
         // The demo's (and the picker's) sensors keep their own time.
         val now = if (t.demo) t.wheels.values.maxOfOrNull { it.heardAtMs } ?: 0L else seconds * 1000
-        Tile(modifier, label = "TYRE CHECK", labelRight = right, labelRightColor = rightColor) {
+        // Too narrow for the words: just which tyre, in its colour.
+        val fitted = titles.right(right)
+        val (shown, shownColor) = if (fitted != null || worst == null) fitted to rightColor else worst.wheel.short to alertColor(worst.alert, p)
+        Tile(tile, label = "TYRE CHECK", labelRight = shown, labelRightColor = shownColor) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val d = LocalDims.current
                 val wU = maxWidth.value / d.scale

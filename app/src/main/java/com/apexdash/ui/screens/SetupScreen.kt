@@ -285,7 +285,7 @@ internal fun TyreSetupTile(settings: AppSettings, tyres: TyresState, actions: Se
         val others = tyres.others
         if (!tyres.demo && others.isNotEmpty()) {
             VSpace(10f)
-            val list = others.take(4).joinToString("  ·  ") { "${it.tag} ${Fmt.pressure(it.kpa, units)}" }
+            val list = others.take(4).joinToString("  ·  ") { "${it.tag} ${Fmt.pressure(it.kpa, units)} ${Fmt.pressureUnit(units)}" }
             DText("Also hearing: $list" + if (others.size > 4) "  ·  ${others.size - 4} more" else "", 18f, color = p.textDim, weight = FontWeight.Medium)
         }
     }
