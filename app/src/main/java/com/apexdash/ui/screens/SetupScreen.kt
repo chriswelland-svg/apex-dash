@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,9 @@ import com.apexdash.core.UnitSystem
 import com.apexdash.core.engine.DashState
 import com.apexdash.core.model.Track
 import com.apexdash.core.physics.ImuState
+import com.apexdash.core.tyres.TyreScan
+import com.apexdash.core.tyres.TyresState
+import com.apexdash.core.tyres.Wheel
 import com.apexdash.core.voice.Callouts
 import com.apexdash.data.AppSettings
 import com.apexdash.data.LedMode
@@ -47,6 +51,7 @@ import com.apexdash.ui.components.Numeric
 import com.apexdash.ui.components.Segmented
 import com.apexdash.ui.components.Tile
 import com.apexdash.ui.components.VSpace
+import com.apexdash.ui.components.controlShape
 import com.apexdash.ui.components.tileShape
 import com.apexdash.ui.theme.LocalPalette
 import com.apexdash.ui.theme.LocalSkin
@@ -65,6 +70,12 @@ class SetupActions(
     val exit: () -> Unit,
     val testVoice: () -> Unit = {},
     val testGreeting: () -> Unit = {},
+    /** TYRE SENSORS' FIND: the next sensor whose pressure changes goes on the wheel. Null stops looking. */
+    val findTyre: (Wheel?) -> Unit = {},
+    val clearTyres: () -> Unit = {},
+    /** The low warning (false) or the hot limit (true), a step up (true) or down. */
+    val stepTyreLevel: (high: Boolean, up: Boolean) -> Unit = { _, _ -> },
+    val requestBluetooth: () -> Unit = {},
 )
 
 /** The longest name the greeting takes. */
@@ -81,6 +92,7 @@ fun SetupScreen(
     version: String,
     actions: SetupActions,
     night: Boolean = false,
+    tyres: TyresState = TyresState(),
 ) {
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf<String?>(null) }
@@ -154,6 +166,7 @@ fun SetupScreen(
                     }
                 }
             }
+            TyreSetupTile(settings, tyres, actions, onForget = { confirm = "tyres" })
             Tile(Modifier.fillMaxWidth(), label = "SAVED TRACKS", labelRight = "${tracks.count { !it.demo }}") {
                 VSpace(10f)
                 val real = tracks.filter { !it.demo }
@@ -196,10 +209,12 @@ fun SetupScreen(
             val (title, body) = when {
                 what == "drives" -> "Delete all drives?" to "Every recorded drive and its laps is removed from the head unit, with the roads CO-DRIVER learned from them. Saved tracks stay. This can't be undone."
                 what == "perf" -> "Reset drag timer bests?" to "Your best 0-60, quarter mile and braking results are cleared."
+                what == "tyres" -> "Forget the tyre sensors?" to "Apex stops reading them and forgets their cold pressures. FIND puts them back on their wheels any time."
                 else -> "Delete this track?" to "Its start/finish line and best lap are removed. Drives that used it keep their lap times."
             }
-            ConfirmDialog(title, body, "DELETE", onConfirm = {
+            ConfirmDialog(title, body, if (what == "tyres") "FORGET" else "DELETE", onConfirm = {
                 when {
+                    what == "tyres" -> actions.clearTyres()
                     what == "drives" -> actions.deleteAllDrives()
                     what == "perf" -> actions.resetDragBests()
                     what.startsWith("track:") -> actions.deleteTrack(what.removePrefix("track:"))
@@ -220,6 +235,112 @@ fun SetupScreen(
                 maxLength = MAX_GREET_NAME,
                 capitals = false,
             )
+        }
+    }
+}
+
+/**
+ * Which tyre sensor is on which wheel, and when to warn. FIND on a wheel listens for a sensor whose pressure
+ * changes, so unscrewing that wheel's sensor a turn (or letting a little air out) is all it takes.
+ */
+@Composable
+internal fun TyreSetupTile(settings: AppSettings, tyres: TyresState, actions: SetupActions, onForget: () -> Unit) {
+    val p = LocalPalette.current
+    val units = settings.units
+    val problem = tyres.scan.takeIf { !tyres.demo && it != TyreScan.LISTENING && it != TyreScan.OFF }
+    val heard = tyres.others.size + tyres.wheels.size
+    val (right, rightColor) = when {
+        tyres.demo -> "DEMO" to p.blue
+        problem != null -> problem.words to p.amber
+        tyres.scan == TyreScan.LISTENING -> (if (heard == 0) "LISTENING" else "HEARING $heard") to p.green
+        else -> tyres.scan.words to p.label
+    }
+    val finding = tyres.finding
+    Tile(Modifier.fillMaxWidth(), label = "TYRE SENSORS", labelRight = right, labelRightColor = rightColor) {
+        VSpace(8f)
+        val hint = when {
+            tyres.demo -> "The demo car has made-up sensors. Turn DEMO DRIVE off to set up yours."
+            finding != null -> "Now unscrew the ${finding.words} sensor a turn, or let a little air out: Apex spots the change. Then screw it back on."
+            problem == TyreScan.NO_PERMISSION -> "Apex needs Bluetooth access to hear the sensors. Tap ALLOW, then FIND on each wheel."
+            else -> "Bluetooth valve caps that work with the TPMSII or SYTPMS app. Tap FIND on a wheel, then unscrew that wheel's sensor."
+        }
+        DText(hint, 21f, color = if (finding != null) p.text else p.textDim, weight = FontWeight.Medium, maxLines = 2)
+        VSpace(12f)
+        Row(Modifier.fillMaxWidth().height(104.u), horizontalArrangement = Arrangement.spacedBy(10.u)) {
+            for (w in Wheel.entries) {
+                WheelSlot(w, tyres, settings.tyres.sensors[w], units, enabled = !tyres.demo && problem == null, Modifier.weight(1f).fillMaxHeight()) {
+                    actions.findTyre(if (finding == w) null else w)
+                }
+            }
+        }
+        VSpace(12f)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.u), verticalAlignment = Alignment.Bottom) {
+            val unit = Fmt.pressureUnit(units)
+            LevelStepper("WARN UNDER", "${Fmt.pressure(settings.tyres.lowKpa, units)} $unit", { actions.stepTyreLevel(false, false) }, { actions.stepTyreLevel(false, true) })
+            LevelStepper("HOT LIMIT", "${Fmt.pressure(settings.tyres.highKpa, units)} $unit", { actions.stepTyreLevel(true, false) }, { actions.stepTyreLevel(true, true) })
+            Spacer(Modifier.weight(1f))
+            if (problem == TyreScan.NO_PERMISSION) DashButton("ALLOW", actions.requestBluetooth, style = ButtonStyle.PRIMARY, height = 58f, size = 19f)
+            if (settings.tyres.sensors.isNotEmpty()) DashButton("FORGET", onForget, style = ButtonStyle.DANGER, height = 58f, size = 19f)
+        }
+        val others = tyres.others
+        if (!tyres.demo && others.isNotEmpty()) {
+            VSpace(10f)
+            val list = others.take(4).joinToString("  ·  ") { "${it.tag} ${Fmt.pressure(it.kpa, units)}" }
+            DText("Also hearing: $list" + if (others.size > 4) "  ·  ${others.size - 4} more" else "", 18f, color = p.textDim, weight = FontWeight.Medium)
+        }
+    }
+}
+
+/** One wheel in TYRE SENSORS: its sensor and pressure, and FIND. [id] is the sensor Setup has for it. */
+@Composable
+private fun WheelSlot(w: Wheel, tyres: TyresState, id: String?, units: UnitSystem, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val finding = tyres.finding == w
+    val info = tyres.wheels[w]
+    val assigned = w in tyres.assigned
+    val shape = controlShape()
+    Column(
+        modifier
+            .clip(shape)
+            .background(p.tileHi)
+            .border(if (finding) 3.u else 1.u, if (finding) p.accent else p.tileBorder, shape)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 14.u, vertical = 10.u),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label(w.label, Modifier.weight(1f), size = 15f)
+            val action = when {
+                finding -> "LISTENING…"
+                !enabled -> ""
+                assigned -> "FIND AGAIN"
+                else -> "FIND"
+            }
+            DText(action, 15f, color = p.accent, tracking = 0.1f)
+        }
+        DText(
+            when {
+                info != null -> "${Fmt.pressure(info.kpa, units)} ${Fmt.pressureUnit(units)}"
+                assigned -> "NOT HEARD YET"
+                else -> "NO SENSOR"
+            },
+            28f, color = if (info != null) p.text else p.faint,
+        )
+        val tag = info?.tag ?: id?.filter { it.isLetterOrDigit() }?.takeLast(6)?.uppercase()
+        DText(tag?.let { "SENSOR $it" } ?: "", 15f, color = p.textDim, weight = FontWeight.SemiBold, tracking = 0.06f)
+    }
+}
+
+/** A warning level with − and + either side. */
+@Composable
+private fun LevelStepper(label: String, value: String, down: () -> Unit, up: () -> Unit) {
+    Column {
+        Label(label, size = 15f)
+        VSpace(6f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DashButton("−", down, height = 54f, size = 26f)
+            Box(Modifier.width(150.u), contentAlignment = Alignment.Center) { DText(value, 26f) }
+            DashButton("+", up, height = 54f, size = 26f)
         }
     }
 }

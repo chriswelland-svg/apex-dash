@@ -150,7 +150,7 @@ class ProfilesTest {
         }
         val tabs = WidgetCategory.entries.flatMap { WidgetType.offered(it) }
         assertEquals(WidgetType.entries.filter { it.offered }, tabs.sortedBy { it.ordinal })
-        assertEquals(62, tabs.size)
+        assertEquals(68, tabs.size)
         assertEquals("titles are unique", tabs.size, tabs.map { it.title }.toSet().size)
         assertTrue(WidgetType.MUSIC !in tabs)
     }
@@ -195,15 +195,17 @@ class ProfilesTest {
         assertEquals(edited, round)
     }
 
-    /** 1.9's widgets are in the picker, and nowhere until you put them there. */
+    /** 1.9's and 2.1's widgets are in the picker, and nowhere until you put them there. */
     @Test fun newWidgetsStayOutOfTheStartingLayouts() {
         val new = setOf(
             WidgetType.HELD_G, WidgetType.CORNER_SHAPE, WidgetType.WATER_CUP, WidgetType.CO_DRIVER, WidgetType.TILT,
             WidgetType.GEAR_LADDER, WidgetType.TURBO_TIMER, WidgetType.TIMESLIP, WidgetType.SPEED_ALARM, WidgetType.BREAK_TIME,
+            WidgetType.TYRES, WidgetType.TYRE_TEMPS, WidgetType.TYRE_GAIN, WidgetType.LOWEST_TYRE, WidgetType.TYRE_BALANCE, WidgetType.TYRE_CHECK,
         )
         for (page in CustomLayouts.defaults()) assertTrue(page.name, page.widgets.none { it.type in new })
         val offered = WidgetCategory.entries.flatMap { WidgetType.offered(it) }
         assertTrue(offered.containsAll(new))
+        assertEquals(WidgetType.offered(WidgetCategory.TYRES), WidgetType.entries.filter { it.isNew })
         for (w in new) {
             assertTrue("${w.title} fits the grid", w.minW <= w.defW && w.minH <= w.defH && w.defW <= WidgetGrid.COLS && w.defH <= WidgetGrid.ROWS)
             assertTrue("${w.title}'s line fits its card", w.summary.length <= 40)

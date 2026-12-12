@@ -1,6 +1,8 @@
 package com.apexdash.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,6 +39,16 @@ import com.apexdash.core.sun.Sun
 import com.apexdash.core.temp.DeviceTemp
 import com.apexdash.core.temp.DeviceTempState
 import com.apexdash.core.temp.TempSource
+import com.apexdash.core.tyres.DemoTyres
+import com.apexdash.core.tyres.KPA_PER_PSI
+import com.apexdash.core.tyres.SensorSeen
+import com.apexdash.core.tyres.TpmsFormat
+import com.apexdash.core.tyres.TyreAlert
+import com.apexdash.core.tyres.TyreMonitor
+import com.apexdash.core.tyres.TyreScan
+import com.apexdash.core.tyres.TyreSetup
+import com.apexdash.core.tyres.TyresState
+import com.apexdash.core.tyres.Wheel
 import com.apexdash.data.AppSettings
 import com.apexdash.data.CustomLayouts
 import com.apexdash.data.CustomProfile
@@ -58,6 +70,7 @@ import com.apexdash.ui.screens.ReplayView
 import com.apexdash.ui.screens.SessionDetailContent
 import com.apexdash.ui.screens.SetupActions
 import com.apexdash.ui.screens.SetupScreen
+import com.apexdash.ui.screens.TyreSetupTile
 import com.apexdash.ui.screens.Tab
 import com.apexdash.ui.screens.TimersScreen
 import com.apexdash.ui.screens.TrackScreen
@@ -70,6 +83,7 @@ import com.apexdash.ui.theme.LocalIgnition
 import com.apexdash.ui.theme.Skin
 import com.apexdash.ui.theme.Skins
 import com.apexdash.ui.theme.SweepOverlay
+import com.apexdash.ui.theme.u
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
@@ -180,6 +194,7 @@ class ScreenshotTest {
         units: UnitSystem = UnitSystem.IMPERIAL,
         deviceTemp: DeviceTempState = DeviceTempState(DeviceTemp(41.6, TempSource.CHIP), searched = true),
         seconds: Double = midLapSeconds,
+        tyres: TyresState? = null,
         gearing: Gearing? = Gearing.DEMO,
         knowsTheRoad: Boolean = true,
         voice: Boolean = false,
@@ -197,7 +212,7 @@ class ScreenshotTest {
         val ctx = WidgetContext(
             s, units, true, clock, LedMode.G_LOAD, 67.0,
             map = e.mapModel(), records = pastRecords(e.lastFix!!.utcMs), perf = perfOf(e), odometer = Odometer(6_552_300.0, 37),
-            deviceTemp = deviceTemp, gearing = gearing, coDriverVoice = voice,
+            deviceTemp = deviceTemp, gearing = gearing, coDriverVoice = voice, tyres = tyres ?: tyresAt(seconds),
         ) {}
         val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
             { EditRail(profile.name, canUndo = true, leds = profile.leds, onAdd = {}, onUndo = {}, onLeds = {}, onRename = {}, onReset = {}, onDone = {}) }
@@ -399,6 +414,127 @@ class ScreenshotTest {
     /** A head unit that lets Apex read none of its sensors. */
     @Test fun widgetsTemperatureNoSensor() = pageShot(Skins.Rally, tempPage, night = true, deviceTemp = DeviceTempState(searched = true))
     @Test fun widgetLibraryEverydayTemperature() = pageShot(Skins.Endurance, tempPage, editing = true, library = WidgetCategory.EVERYDAY)
+
+    // ---------------------------------------------------------------- 2.1: tyre sensors
+
+    private val utcStart = 1_764_345_600_000L
+
+    /**
+     * Four sensors on their wheels [seconds] into the drive, read by the real monitor: the demo car's made-up
+     * sensors (cold after a night parked, the rear left with a slow leak, the rear right's battery nearly flat),
+     * shown as real ones. On the same clock as the drive, so how long since each was heard is right.
+     */
+    private fun tyresAt(seconds: Double, demo: Boolean = false): TyresState {
+        val sensors = DemoTyres(utcStart)
+        val m = TyreMonitor(sensors.setup)
+        var at = -1.0
+        while (at < seconds) {
+            val next = minOf(at + 1, seconds)
+            m.onMotion(next > DemoTyres.START_S, utcStart + (next * 1000).toLong())
+            sensors.feed(m, at, next, start)
+            at = next
+        }
+        return m.state(start + (seconds * 1000).toLong(), utcStart + (seconds * 1000).toLong(), TyreScan.LISTENING, demo)
+    }
+
+    /** The rear left losing air fast, over the limit on the front left, and the rear right not heard for a while. */
+    private fun troubleAt(seconds: Double): TyresState {
+        val t = tyresAt(seconds)
+        val w = t.wheels
+        return t.copy(wheels = w + mapOf(
+            Wheel.RL to w.getValue(Wheel.RL).copy(kpa = 23.4 * KPA_PER_PSI, alert = TyreAlert.FAST_LEAK),
+            Wheel.FL to w.getValue(Wheel.FL).copy(kpa = 40.6 * KPA_PER_PSI, alert = TyreAlert.HIGH),
+            Wheel.RR to w.getValue(Wheel.RR).copy(heardAtMs = start + (seconds * 1000).toLong() - 14 * 60_000L),
+        ))
+    }
+
+    private val tyrePage = page(
+        "TYRES",
+        at(WidgetType.TYRES, 0, 0, 5, 4),
+        at(WidgetType.TYRE_GAIN, 5, 0, 4, 3),
+        at(WidgetType.LOWEST_TYRE, 9, 0, 3, 2),
+        at(WidgetType.TYRE_BALANCE, 9, 2, 3, 2),
+        at(WidgetType.TYRE_CHECK, 5, 3, 4, 3),
+        at(WidgetType.TYRE_TEMPS, 0, 4, 5, 2),
+        at(WidgetType.TYRE_TEMPS, 9, 4, 3, 2),
+    )
+
+    /** Every tyre widget at its smallest. */
+    private val tyreSmall = page(
+        "TYRES SMALL",
+        at(WidgetType.TYRES, 0, 0),
+        at(WidgetType.TYRE_TEMPS, 3, 0),
+        at(WidgetType.TYRE_GAIN, 5, 0),
+        at(WidgetType.LOWEST_TYRE, 8, 0),
+        at(WidgetType.TYRE_BALANCE, 10, 0),
+        at(WidgetType.TYRE_CHECK, 0, 2),
+        at(WidgetType.LOWEST_TYRE, 8, 1),
+        at(WidgetType.TYRES, 3, 2, 4, 3),
+        at(WidgetType.TYRE_BALANCE, 7, 2, 5, 2),
+    )
+
+    private val tyreBig = page(
+        "TYRES BIG",
+        at(WidgetType.TYRES, 0, 0, 8, 6),
+        at(WidgetType.TYRE_CHECK, 8, 0, 4, 3),
+        at(WidgetType.TYRE_BALANCE, 8, 3, 4, 3),
+    )
+
+    @Test fun tyres() = pageShot(Skins.Motorsport, tyrePage)
+    @Test fun tyresRetro() = pageShot(Skins.Retro, tyrePage)
+    @Test fun tyresMetricGt() = pageShot(Skins.Gt, tyrePage, units = UnitSystem.METRIC)
+    @Test fun tyresNightEndurance() = pageShot(Skins.Endurance, tyrePage, night = true)
+    /** Losing air, over the hot limit, and a sensor gone quiet. */
+    @Test fun tyresTroubleRally() = pageShot(Skins.Rally, tyrePage, tyres = troubleAt(midLapSeconds))
+    /** Just moved off: cold, nothing gained yet. */
+    @Test fun tyresCold() = pageShot(Skins.Motorsport, tyrePage, seconds = DemoTyres.START_S + 2)
+    /** A drive that started warm: no cold pressures to work from. */
+    @Test fun tyresNotSeenCold() = pageShot(Skins.Gt, tyrePage, tyres = tyresAt(midLapSeconds).let { t ->
+        t.copy(wheels = t.wheels.mapValues { it.value.copy(coldKpa = null, coldCelsius = null) })
+    })
+    @Test fun tyresSmallest() = pageShot(Skins.Motorsport, tyreSmall)
+    @Test fun tyresSmallestRetro() = pageShot(Skins.Retro, tyreSmall, tyres = troubleAt(midLapSeconds))
+    @Test fun tyresBig() = pageShot(Skins.Motorsport, tyreBig)
+    @Test fun tyresDemo() = pageShot(Skins.Rally, tyreBig, tyres = tyresAt(midLapSeconds, demo = true))
+    @Test fun tyresNoSensors() = pageShot(Skins.Motorsport, tyrePage, tyres = TyresState(scan = TyreScan.LISTENING))
+    @Test fun tyresNoBluetoothAccess() = pageShot(Skins.Rally, tyrePage, tyres = TyresState(assigned = Wheel.entries.toSet(), scan = TyreScan.NO_PERMISSION))
+    /** Some sensors heard, then Bluetooth switched off: the readings stay, with the reason up top. */
+    @Test fun tyresBluetoothOff() = pageShot(Skins.Gt, tyreSmall, tyres = tyresAt(midLapSeconds).copy(scan = TyreScan.BLUETOOTH_OFF))
+    /** With no sensors yet, the picker shows the widgets with a made-up car's. */
+    @Test fun widgetLibraryTyres() = pageShot(Skins.Motorsport, tyrePage, editing = true, library = WidgetCategory.TYRES, tyres = TyresState(scan = TyreScan.LISTENING))
+
+    /** Setup's TYRE SENSORS: two found, looking for the rear left, others' sensors in range; then all four found. */
+    @Test fun setupTyres() {
+        val e = engineAt(30.0, withTrack = false)
+        val s = stateOf(e)
+        val all = tyresAt(30.0)
+        val ids = DemoTyres(utcStart).let { d -> Wheel.entries.associateWith { d.id(it) } }
+        val stranger = { id: String, psi: Double -> SensorSeen(id, id.filter { it.isLetterOrDigit() }.takeLast(6), TpmsFormat.TPMSII, psi * KPA_PER_PSI, 12.0, 1, start) }
+        val finding = all.copy(
+            wheels = all.wheels.filterKeys { it.front }, assigned = setOf(Wheel.FL, Wheel.FR, Wheel.RR), finding = Wheel.RL,
+            others = listOf(stranger("80:EA:CA:10:BF:D2", 35.5), stranger("80:EA:CA:21:0C:7E", 34.9)),
+        )
+        val settings = AppSettings(tyres = TyreSetup(sensors = ids - Wheel.RL))
+        val done = AppSettings(tyres = TyreSetup(sensors = ids, lowKpa = 30 * KPA_PER_PSI, highKpa = 38 * KPA_PER_PSI))
+        paparazzi.snapshot { Frame(Tab.SETUP, s, e.lastFix!!.elapsedMs) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.u)) {
+                TyreSetupTile(settings, finding, SetupActions({}, {}, {}, {}, {}, {}), onForget = {})
+                TyreSetupTile(done, all, SetupActions({}, {}, {}, {}, {}, {}), onForget = {})
+            }
+        } }
+    }
+
+    /** No Bluetooth access yet, in bar; and the demo's made-up sensors. */
+    @Test fun setupTyresNoAccessRetro() {
+        val e = engineAt(30.0, withTrack = false)
+        val s = stateOf(e)
+        paparazzi.snapshot { Frame(Tab.SETUP, s, e.lastFix!!.elapsedMs, skin = Skins.Retro) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.u)) {
+                TyreSetupTile(AppSettings(units = UnitSystem.METRIC), TyresState(scan = TyreScan.NO_PERMISSION), SetupActions({}, {}, {}, {}, {}, {}), onForget = {})
+                TyreSetupTile(AppSettings(demo = true), tyresAt(30.0, demo = true), SetupActions({}, {}, {}, {}, {}, {}), onForget = {})
+            }
+        } }
+    }
 
     // ---------------------------------------------------------------- 1.8: gauges that move
 

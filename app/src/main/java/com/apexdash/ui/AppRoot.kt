@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,7 +55,7 @@ private const val EDIT_MAX_SPEED_MPS = 3.0
 private const val SWEEP_MAX_SPEED_MPS = 2.0
 
 @Composable
-fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
+fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit, onRequestBluetooth: () -> Unit = {}) {
     val host = app.host
     val state by host.state.collectAsStateWithLifecycle()
     val map by host.map.collectAsStateWithLifecycle()
@@ -68,6 +69,7 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
     val perfDemo by app.perf.demo.collectAsStateWithLifecycle()
     val records by app.records.records.collectAsStateWithLifecycle()
     val deviceTemp by host.deviceTemp.collectAsStateWithLifecycle()
+    val tyres by host.tyres.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.DRIVE) }
     var openSession by rememberSaveable { mutableStateOf<String?>(null) }
@@ -169,12 +171,12 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
         Odometer(real.sumOf { it.distanceM }, real.size)
     }
     val widgetActions = remember(host) {
-        WidgetActions(host::refillCup, host::runLights, host::setLevel, host::toggleCoDriverVoice, host::stepRedline, host::stepSpeedAlarm, onRequestPermission)
+        WidgetActions(host::refillCup, host::runLights, host::setLevel, host::toggleCoDriverVoice, host::stepRedline, host::stepSpeedAlarm, onRequestPermission, onRequestBluetooth)
     }
     val widgetCtx = WidgetContext(
         state, units, settings.gHold, host.clock,
         ledMode = settings.ledMode, ledMaxSpeedMps = settings.ledMaxSpeedMps,
-        map = map, records = records, perf = if (state.demo) perfDemo else perfReal, odometer = odometer, deviceTemp = deviceTemp,
+        map = map, records = records, perf = if (state.demo) perfDemo else perfReal, odometer = odometer, deviceTemp = deviceTemp, tyres = tyres,
         gearing = settings.gearing, redlineRpm = settings.redlineRpm, coDriverVoice = settings.coDriverVoice, speedAlarmMps = settings.speedAlarmMps,
         actions = widgetActions, onResetG = host::resetGStats,
     )
@@ -336,6 +338,11 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                     Tab.SETUP -> {
                         var storage by remember { mutableLongStateOf(0L) }
                         LaunchedEffect(sessions) { storage = withContext(Dispatchers.IO) { app.sessions.totalBytes() } }
+                        // Setup lists the tyre sensors Apex can hear, so it listens while Setup is open.
+                        DisposableEffect(host) {
+                            host.tyreSetupOpen = true
+                            onDispose { host.tyreSetupOpen = false }
+                        }
                         SetupScreen(
                             settings = settings,
                             state = state,
@@ -353,8 +360,13 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                                 exit = onExit,
                                 testVoice = host::testVoice,
                                 testGreeting = host::testGreeting,
+                                findTyre = host::findTyre,
+                                clearTyres = host::clearTyres,
+                                stepTyreLevel = host::stepTyreLevel,
+                                requestBluetooth = onRequestBluetooth,
                             ),
                             night = night,
+                            tyres = tyres,
                         )
                     }
                 }

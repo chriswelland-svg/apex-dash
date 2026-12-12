@@ -5,6 +5,7 @@ every drive. Works from GPS alone, so nothing connects to the car's ECU and your
 stays plugged in.
 
 <p>
+  <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_tyres.png" width="49%" alt="Tyre widgets: pressure and temperature on each corner, pressure gain, lowest tyre, balance and tyre check">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_data.png" width="49%" alt="Co-driver, held G, water cup, corner shape, tilt and gear ladder widgets, Rally skin">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_car.png" width="49%" alt="Timeslip, turbo timer, speed alarm and break time widgets">
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_motionBrakingEndurance.png" width="49%" alt="Moving gauges under braking: weight shift, neon road, liquid G, spool, brake glow and warp">
@@ -17,9 +18,39 @@ stays plugged in.
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
 
-**Download:** `Apex-2.0.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+**Download:** `Apex-2.1.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
 (2.0 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 2.1**
+- **Tyre pressures and temperatures** from Bluetooth valve-cap sensors: four caps that screw on in place
+  of the valve caps and report each tyre's pressure, temperature and sensor battery. Apex reads what they
+  broadcast, so nothing pairs and their own phone app still works too. See [Tyre sensors](#tyre-sensors-optional)
+  for which ones work.
+- **Six new widgets** in a new **TYRES** tab of the widget picker, 68 in all:
+  - **TYRES**: each tyre's pressure where it sits on the car, with its temperature and how much it has
+    gained since it was cold. Between them, the car with its tyres green, amber or red.
+  - **TYRE TEMPS**: each tyre's temperature, coloured from blue (cold) through green to red. Valve caps
+    feel the air at the valve, so these read well below the tread's heat.
+  - **PRESSURE GAIN**: how much each tyre has gained as it warmed up, as a bar, with a notch where it would
+    reach the hot limit.
+  - **LOWEST TYRE**: the lowest pressure on the car and which tyre has it.
+  - **TYRE BALANCE**: the fronts against the rears and the lefts against the rights.
+  - **TYRE CHECK**: each tyre's state, its sensor's battery, and how long since Apex last heard it.
+- **Warnings**, as a pop-up and out loud (unless *Voice callouts* is off): a tyre **losing air** (down
+  3 psi in a few minutes, or the sensor says so), **low** (under 28 psi to start with), **high** (over
+  a 40 psi hot limit to start with), and a **slow leak** (a tyre that has lost about 1.5 psi more than
+  the others since they were last pumped up, allowing for the temperature).
+  Except for a slow leak, Apex only warns once you're moving, so unscrewing a cap at the pump doesn't set it off.
+- **Cold pressures**: Apex notes each tyre's pressure once the car has stood for 45 minutes, so the
+  widgets can show how much the tyres have gained and spot a slow leak from one week to the next.
+- **Setup > Tyre sensors**: tap **FIND** on a wheel, then unscrew that wheel's cap a turn. Apex sees
+  its pressure drop and puts it on that wheel. The same page sets the low warning and the hot limit, and
+  lists other sensors it can hear.
+- The **demo drive** has four made-up sensors (one with a slow leak, one with a flat battery) so you can
+  try the widgets parked.
+- Only while a page has a tyre widget (or Setup is open) does Apex listen for the sensors. On Android 12 and
+  newer it asks for *Nearby devices* access the first time; tap **ALLOW** on any tyre widget.
 
 **New in 2.0**
 - **Every page is yours to edit**, DRIVE, G-FORCE and METRICS included. They're now laid out from the
@@ -239,7 +270,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-2.0.0.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-2.1.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -284,6 +315,24 @@ Installing a newer APK over the old one keeps your drives, tracks and bests.
 - **Records** only count real drives. Demo drives show there only until your first real drive is
   saved, so you can try the page while parked.
 
+## Tyre sensors (optional)
+
+Apex reads two kinds of Bluetooth valve-cap sensor. Look for a listing that names the phone app it works
+with:
+
+- **TPMSII** (most common on AliExpress and Amazon; sold as VSTM, Visture, ZEEPIN TP630, WISTEK and unbranded).
+  Gives pressure, temperature, battery percentage and a fast-leak flag.
+- **SYTPMS** (sensors that call themselves "BR", sold by PECHAM and others). Gives pressure, temperature and
+  battery voltage.
+
+Get a set of four **external** caps: they fit in a minute and leave the car's own TPMS alone. Kits sold with a
+USB receiver or a solar display use their own radio, not Bluetooth, and won't work. Before you buy, check the
+head unit lets apps scan Bluetooth: install *nRF Connect* from the Play Store and see if it lists the devices
+around you.
+
+Fitting them: screw a cap on each valve, open *Setup > Tyre sensors*, tap **FIND** on a wheel and unscrew that
+wheel's cap a turn until Apex finds it, then screw it back on. Do the same for the other three.
+
 ## Faster GPS (optional)
 
 The built-in GPS updates once a second. For sharper maps and drag times, a 10-25 Hz Bluetooth GPS
@@ -309,11 +358,12 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 141 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 168 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
 catalogue, the sun, climb, reading the head unit's temperature sensors, what moves the moving gauges, the co-driver on 40 made-up
-mountain roads, tilt from a head unit at an odd angle, and learning a car's gears from a log) and the 130 screen renders (every screen, all five skins,
+mountain roads, tilt from a head unit at an odd angle, learning a car's gears from a log, and reading tyre sensors' broadcasts, finding which wheel
+each is on, cold pressures and leaks) and the 147 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, every profile and its editor,
 every widget at its smallest, wide and short ones, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully

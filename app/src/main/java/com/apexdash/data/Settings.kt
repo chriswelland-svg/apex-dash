@@ -7,6 +7,7 @@ import com.apexdash.core.gears.Gearing
 import com.apexdash.core.laps.Gates
 import com.apexdash.core.physics.ImuCalibration
 import com.apexdash.core.physics.LevelMark
+import com.apexdash.core.tyres.TyreSetup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -68,6 +69,8 @@ data class AppSettings(
     val redlineRpm: Int = 6_500,
     /** SPEED ALARM's limit. The alarm is only on while a page has the widget. */
     val speedAlarmMps: Double = 80 * MPH_TO_MPS,
+    /** Tyre sensors: which is on which wheel, the warning levels, and each tyre's cold pressures. */
+    val tyres: TyreSetup = TyreSetup(),
 )
 
 class SettingsStore(context: Context) {

@@ -12,6 +12,7 @@ enum class WidgetCategory(val title: String) {
     TRACK("TRACK DAYS"),
     TIMERS("TIMERS"),
     EVERYDAY("EVERYDAY"),
+    TYRES("TYRES"),
 }
 
 /**
@@ -113,13 +114,21 @@ enum class WidgetType(
     TIMESLIP("TIMESLIP", "Start lights, reaction and every split", WidgetCategory.TIMERS, 3, 3, 4, 3),
     SPEED_ALARM("SPEED ALARM", "Speaks up when you go over a set speed", WidgetCategory.EVERYDAY, 2, 2, 3, 2),
     BREAK_TIME("BREAK TIME", "How long since you last had a break", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
+
+    // 2.1: tyre sensors
+    TYRES("TYRES", "Pressure and temperature, every corner", WidgetCategory.TYRES, 3, 2, 4, 3),
+    TYRE_TEMPS("TYRE TEMPS", "Each tyre's heat, cold blue to hot red", WidgetCategory.TYRES, 2, 2, 3, 3),
+    TYRE_GAIN("PRESSURE GAIN", "How much each tyre gains as it warms", WidgetCategory.TYRES, 3, 2, 4, 3),
+    LOWEST_TYRE("LOWEST TYRE", "The lowest pressure, and which tyre", WidgetCategory.TYRES, 2, 1, 3, 2),
+    TYRE_BALANCE("TYRE BALANCE", "Front against rear, left against right", WidgetCategory.TYRES, 2, 2, 3, 2),
+    TYRE_CHECK("TYRE CHECK", "Leaks, sensor batteries, last heard", WidgetCategory.TYRES, 3, 2, 4, 3),
     ;
 
     /** False for retired widgets, which the picker leaves out. */
     val offered: Boolean get() = this != MUSIC
 
     /** Came with this version: the picker says so, since new ones go at the end of their tab. */
-    val isNew: Boolean get() = ordinal >= HELD_G.ordinal
+    val isNew: Boolean get() = ordinal >= TYRES.ordinal
 
     companion object {
         /** What the picker shows under [category], in order. */

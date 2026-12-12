@@ -12,6 +12,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.apexdash.ApexApp
+import com.apexdash.sensors.TyreSensorSource
 import com.apexdash.service.TelemetryService
 import kotlinx.coroutines.launch
 
@@ -20,6 +21,14 @@ class MainActivity : ComponentActivity() {
     private val app: ApexApp get() = application as ApexApp
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (hasLocation()) {
+            TelemetryService.start(this)
+            app.host.onPermissionGranted()
+        }
+    }
+
+    /** Tyre sensors: the host starts listening by itself once it may. Location may have come with it, for the GPS. */
+    private val bluetoothLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (hasLocation()) {
             TelemetryService.start(this)
             app.host.onPermissionGranted()
@@ -36,7 +45,7 @@ class MainActivity : ComponentActivity() {
         if (hasLocation()) TelemetryService.start(this) else requestPermissions()
 
         setContent {
-            AppRoot(app, onRequestPermission = ::requestPermissions, onExit = ::exitApp)
+            AppRoot(app, onRequestPermission = ::requestPermissions, onRequestBluetooth = ::requestBluetooth, onExit = ::exitApp)
         }
 
         lifecycleScope.launch {
@@ -66,6 +75,10 @@ class MainActivity : ComponentActivity() {
         val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
         permissionLauncher.launch(perms.toTypedArray())
+    }
+
+    private fun requestBluetooth() {
+        bluetoothLauncher.launch(TyreSensorSource.NEEDED + Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
     /** Ends the current drive, stops the background service and closes the app. */

@@ -33,6 +33,14 @@ import com.apexdash.core.storage.Exporters
 import com.apexdash.core.sun.Sun
 import com.apexdash.core.temp.DeviceTempState
 import com.apexdash.core.trip.SpeedAlarm
+import com.apexdash.core.tyres.DemoTyres
+import com.apexdash.core.tyres.TpmsReading
+import com.apexdash.core.tyres.TyreEvent
+import com.apexdash.core.tyres.TyreMonitor
+import com.apexdash.core.tyres.TyreScan
+import com.apexdash.core.tyres.TyreSetup
+import com.apexdash.core.tyres.TyresState
+import com.apexdash.core.tyres.Wheel
 import com.apexdash.core.voice.Callouts
 import com.apexdash.data.AppSettings
 import com.apexdash.data.CustomLayouts
@@ -40,11 +48,13 @@ import com.apexdash.data.Exporter
 import com.apexdash.data.NightMode
 import com.apexdash.data.SessionStore
 import com.apexdash.data.VoiceMode
+import com.apexdash.data.WidgetCategory
 import com.apexdash.data.WidgetType
 import com.apexdash.sensors.DemoSource
 import com.apexdash.sensors.DeviceTempSource
 import com.apexdash.sensors.GpsSource
 import com.apexdash.sensors.ImuSource
+import com.apexdash.sensors.TyreSensorSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -110,6 +120,29 @@ class EngineHost(private val app: ApexApp) {
     /** The head unit's own temperature, read only while a custom page has the TEMPERATURE widget. */
     private val deviceTempSource = DeviceTempSource(app)
     val deviceTemp: StateFlow<DeviceTempState> = deviceTempSource.state
+
+    /** Tyre sensors, listened for only while a page has a tyre widget or Setup is open. */
+    private val tyreSource = TyreSensorSource(app)
+    private val tyreMonitor = TyreMonitor(settings.tyres)
+    private val _tyres = MutableStateFlow(TyresState())
+    val tyres: StateFlow<TyresState> = _tyres
+
+    /** Wall clock at the last real GPS fix: when the car was last known to be where it is. */
+    private var lastFixWall = 0L
+
+    /** The demo car's made-up tyre sensors, from the first demo fix with a tyre widget showing. */
+    private var demoTyres: DemoTyres? = null
+    private var demoTyreMonitor: TyreMonitor? = null
+    private var demoTyreStartMs = 0L
+    private var demoTyreFedS = 0.0
+
+    /** Setup is open: it lists the sensors Apex can hear, so listen even with no tyre widget. */
+    var tyreSetupOpen = false
+        set(v) {
+            if (field == v) return
+            field = v
+            if (running) updateTyres(SystemClock.elapsedRealtime())
+        }
 
     private var applied: AppSettings? = null
     private var gpsStatus = GpsStatus.SEARCHING
@@ -178,6 +211,7 @@ class EngineHost(private val app: ApexApp) {
         demoSource?.stop()
         job?.cancel()
         deviceTempSource.stop()
+        tyreSource.stop()
         app.voice.shutdown()
         running = false
     }
@@ -194,6 +228,7 @@ class EngineHost(private val app: ApexApp) {
         if (s == prev) return
         applied = s
         shown = widgetsIn(s)
+        tyreMonitor.adopt(s.tyres)
         engine.settings = engineSettings(s)
         updateCoDriver()
         findGears()
@@ -214,6 +249,8 @@ class EngineHost(private val app: ApexApp) {
         lastFixElapsed = null
         stillSince = null
         activeDemo = s.demo
+        demoTyres = null
+        demoTyreMonitor = null
         updateCoDriver()
         if (s.demo) {
             val ds = demoSource ?: DemoSource(scope).also { demoSource = it }
@@ -284,6 +321,7 @@ class EngineHost(private val app: ApexApp) {
         engine.onFix(fix)
         val f = engine.lastFix ?: return
         if (!activeDemo) onGpsFix()
+        tyresOnFix(f)
         if (recorder == null && engine.speedMps > START_SPEED_MPS) startSession(f)
         recorder?.write(f, engine.currentG, engine.gSource == GSource.IMU)
         if (engine.speedMps < 0.5) {
@@ -482,11 +520,127 @@ class EngineHost(private val app: ApexApp) {
         }
         if (_night.value != n) _night.value = n
         updateDeviceTemp(now)
+        updateTyres(now)
     }
 
     /** Reads the head unit's temperature while a page shows it, and stops when none does. */
     private fun updateDeviceTemp(now: Long) {
         if (WidgetType.DEVICE_TEMP in shown) deviceTempSource.poll(now) else deviceTempSource.stop()
+    }
+
+    // ------------------------------------------------------------------ tyres
+
+    private fun tyresWanted(): Boolean = tyreSetupOpen || shown.any { it.category == WidgetCategory.TYRES }
+
+    /** Listens for the tyre sensors while they're wanted, and passes on what they say. */
+    private fun updateTyres(now: Long) {
+        if (!activeDemo) {
+            // No GPS for a while: the car has stopped (or been switched off), as far as the tyres know.
+            val last = lastFixElapsed
+            if (lastFixWall > 0 && (last == null || now - last > TYRE_NO_GPS_MS)) tyreMonitor.onMotion(false, lastFixWall)
+        }
+        if (activeDemo || !tyresWanted()) {
+            tyreSource.stop()
+            tyreMonitor.find(null, now)
+        } else {
+            tyreSource.poll(now, ::onTyreReading)
+            tyreMonitor.tick(now)
+            tyreEvents(tyreMonitor)
+        }
+        saveTyres()
+        publishTyres()
+    }
+
+    private fun onTyreReading(r: TpmsReading) {
+        if (activeDemo) return
+        tyreMonitor.onReading(r, SystemClock.elapsedRealtime(), System.currentTimeMillis())
+        tyreEvents(tyreMonitor)
+        saveTyres()
+        publishTyres()
+    }
+
+    /** Whether the car is moving, for the tyres' cold pressures; in the demo, the made-up sensors' readings too. */
+    private fun tyresOnFix(f: Fix) {
+        val moving = engine.speedMps > TYRE_MOVING_MPS
+        if (!activeDemo) {
+            lastFixWall = System.currentTimeMillis()
+            if (tyreMonitor.setup.sensors.isNotEmpty()) {
+                tyreMonitor.onMotion(moving, lastFixWall)
+                saveTyres()
+            }
+            return
+        }
+        if (!tyresWanted()) return
+        val demo = demoTyres ?: DemoTyres(f.utcMs).also {
+            demoTyres = it
+            demoTyreMonitor = TyreMonitor(it.setup)
+            demoTyreStartMs = f.elapsedMs
+            demoTyreFedS = -1.0
+        }
+        val m = demoTyreMonitor ?: return
+        val at = (f.elapsedMs - demoTyreStartMs) / 1000.0
+        m.onMotion(moving, f.utcMs)
+        demo.feed(m, demoTyreFedS, at, demoTyreStartMs)
+        demoTyreFedS = at
+        tyreEvents(m)
+        publishTyres()
+    }
+
+    private fun tyreEvents(m: TyreMonitor) {
+        for (e in m.drainEvents()) {
+            when (e) {
+                is TyreEvent.Alert -> {
+                    val units = settings.units
+                    showBanner("${e.wheel.label} TYRE", "${Fmt.pressure(e.kpa, units)} ${Fmt.pressureUnit(units)}", e.alert.word, Banner.Tone.BAD)
+                    if (settings.voice != VoiceMode.OFF) app.voice.say(Callouts.tyre(e.wheel, e.alert, e.kpa, units))
+                }
+                is TyreEvent.Found -> showMessage("That's the ${e.wheel.words} sensor (${e.tag}).")
+                is TyreEvent.NotFound -> showMessage("No sensor changed. Tap FIND, then unscrew the ${e.wheel.words} sensor a turn.")
+            }
+        }
+    }
+
+    private fun saveTyres() {
+        val change = tyreMonitor.takeChange() ?: return
+        app.settings.update { it.copy(tyres = change) }
+    }
+
+    private fun publishTyres() {
+        _tyres.value = if (activeDemo) {
+            val m = demoTyreMonitor
+            val f = engine.lastFix
+            if (m == null || f == null) TyresState(assigned = Wheel.entries.toSet(), scan = TyreScan.LISTENING, demo = true)
+            else m.state(f.elapsedMs, f.utcMs, TyreScan.LISTENING, demo = true)
+        } else {
+            tyreMonitor.state(SystemClock.elapsedRealtime(), System.currentTimeMillis(), if (tyresWanted()) tyreSource.status else TyreScan.OFF)
+        }
+    }
+
+    /** Setup's FIND: the next sensor whose pressure changes goes on [wheel]. Null stops looking. */
+    fun findTyre(wheel: Wheel?) {
+        if (activeDemo) return
+        tyreMonitor.find(wheel, SystemClock.elapsedRealtime())
+        publishTyres()
+    }
+
+    /** Sensor [id] on [wheel], or none there with null. */
+    fun assignTyre(wheel: Wheel, id: String?) = changeTyres(tyreMonitor.setup.assign(wheel, id))
+
+    /** Setup's FORGET: no sensors on any wheel. */
+    fun clearTyres() {
+        tyreMonitor.find(null, SystemClock.elapsedRealtime())
+        changeTyres(tyreMonitor.setup.forgetSensors())
+        showMessage("Tyre sensors forgotten.")
+    }
+
+    /** The low warning ([high] false) or the hot limit, a step up or down. */
+    fun stepTyreLevel(high: Boolean, up: Boolean) = changeTyres(TyreSetup.step(tyreMonitor.setup, high, up, settings.units))
+
+    /** The monitor first, so a reading arriving before the settings come back round can't undo the change. */
+    private fun changeTyres(next: TyreSetup) {
+        tyreMonitor.adopt(next)
+        app.settings.update { it.copy(tyres = next) }
+        publishTyres()
     }
 
     private fun autoDetect(f: Fix) {
@@ -750,6 +904,8 @@ class EngineHost(private val app: ApexApp) {
 
     companion object {
         const val START_SPEED_MPS = 2.5          // ~5.6 mph starts a recorded drive
+        const val TYRE_MOVING_MPS = 1.5          // ~3 mph: moving, as far as the tyres' cold pressures go
+        const val TYRE_NO_GPS_MS = 30_000L       // no GPS this long: stopped, for the tyres
         const val SESSION_GAP_MS = 10 * 60_000L  // no GPS this long = the car was off
         const val PARKED_MS = 20 * 60_000L       // stopped this long ends the drive
         const val MIN_KEEP_M = 300.0

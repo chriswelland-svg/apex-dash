@@ -1,5 +1,7 @@
 package com.apexdash.core
 
+import com.apexdash.core.tyres.KPA_PER_BAR
+import com.apexdash.core.tyres.KPA_PER_PSI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -53,6 +55,29 @@ object Fmt {
     }
 
     fun temperatureUnit(units: UnitSystem) = if (units == UnitSystem.IMPERIAL) "°F" else "°C"
+
+    /** A change in temperature in whole degrees, signed: "+18" (°F), "−3" (°C). */
+    fun temperatureDelta(celsius: Double, units: UnitSystem): String {
+        val t = (if (units == UnitSystem.IMPERIAL) celsius * 9.0 / 5.0 else celsius).roundToInt()
+        return if (t < 0) "$MINUS${-t}" else "+$t"
+    }
+
+    /** Tyre pressure: "33.4" psi, or "2.30" bar. A sensor off its valve reads 0, never below. */
+    fun pressure(kpa: Double, units: UnitSystem): String {
+        val v = kpa.coerceAtLeast(0.0)
+        return if (units == UnitSystem.IMPERIAL) "%.1f".f(v / KPA_PER_PSI) else "%.2f".f(v / KPA_PER_BAR)
+    }
+
+    fun pressureUnit(units: UnitSystem) = if (units == UnitSystem.IMPERIAL) "PSI" else "BAR"
+
+    /** A change in pressure, signed: "+4.2" / "−0.3" psi, "+0.29" bar. */
+    fun pressureDelta(kpa: Double, units: UnitSystem): String {
+        val (scale, places) = if (units == UnitSystem.IMPERIAL) KPA_PER_PSI / 10 to 1 else KPA_PER_BAR / 100 to 2
+        val steps = (abs(kpa) / scale).roundToLong()
+        val sign = if (kpa < 0 && steps > 0) MINUS else "+"
+        val div = if (places == 1) 10 else 100
+        return "%s%d.%0${places}d".f(sign, steps / div, steps % div)
+    }
 
     /** Lap time with hundredths: "1:24.38" (or "58.21" under a minute). */
     fun lapTime(ms: Long): String {

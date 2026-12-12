@@ -77,7 +77,7 @@ Drive, G-Force and Metrics the same way, so there's one kind of page and one edi
 - **Resizing:** the selected widget has an orange grip in its bottom-right corner. The widget
   redraws at each new size as you pull. A neighbour in the way stops it at the nearest size that
   fits.
-- **Widgets:** 62 (45 in 1.6, TEMPERATURE in 1.7, six moving gauges in 1.8, ten in 1.9), in five picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS and EVERYDAY.
+- **Widgets:** 68 (45 in 1.6, TEMPERATURE in 1.7, six moving gauges in 1.8, ten in 1.9, six for tyre sensors in 2.1), in six picker tabs: G-FORCE, GAUGES, TRACK DAYS, TIMERS, EVERYDAY and TYRES.
   Every page, the first three included, is made of them. Number
   widgets size their digits to the slot (as tall as it allows, with any line under them kept whole,
   unless they'd run out of width, and sized for their widest value so they don't jump). Richer tiles (pedal meters, steering, G graph,
@@ -272,6 +272,8 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
                                 |  HeldG         -> the most G kept up, by how long
                                 |  CornerTracer  -> the G's path through a corner
                                 |  WaterCup, CoolDown, TiltTracker, BreakTimer, SpeedAlarm
+                                |
+  Tyre sensors (Bluetooth adverts) -> TpmsDecoder -> TyreMonitor (wheels, cold, leaks), beside the engine
                                 |  TripComputer  -> distance, times, peaks
                                 v
         EngineHost (Android): drive start/stop, storage, tracks, pop-ups, night mode
@@ -318,6 +320,21 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
   at a time. Level is the average of the places you stop, or wherever you last tapped SET LEVEL. GPS takes a second or so to see the car
   move off, so the last 1.5 s of each stop are left out (they may hold the pull-away), and so is where a drive starts. The motion
   sensor's own sense of up, for G-force, holds back the same way: a hard launch taken for gravity would tip it 20 degrees.
+- **Tyres** (`core/tyres`): Bluetooth valve-cap sensors, read from their adverts with a filtered scan (so Android keeps it going with
+  the screen off), only while a page has a tyre widget or Setup is open. Nothing pairs.
+  - *Formats* (`TpmsDecoder`): TPMSII, manufacturer ID 0x0100 with 16 bytes (address, pressure in Pa and temperature in 0.01 °C as
+    little-endian int32, battery %, fast-leak flag); SYTPMS/"BR", service 0x27A5 with 7 bytes (status, battery in 0.1 V, °C, absolute
+    pressure in 0.1 psi big-endian, checksum), of which Android hands over the first two as the manufacturer ID. Layouts from the
+    open-source decoders bkbilly/tpms_ble and andi38's BR captures.
+  - *Which wheel*: FIND waits up to 2 minutes for a sensor whose pressure changes by 7 kPa (about 1 psi), or a new one reading under 20 kPa
+    (just unscrewed). That wheel then stays quiet for 90 s while the cap goes back on.
+  - *Cold*: a tyre standing for 45 minutes is cold. Its first reading in the first 5 minutes of a drive still counts (the caps only send
+    when the pressure changes, or every so often). The time the car last moved is saved every 2 minutes while moving, since switching off
+    can stop Apex without warning, and a gap of 30 s in the GPS counts as stopped.
+  - *Slow leak*: each tyre's cold pressure, brought to 20 °C by the gas law (absolute pressure goes with absolute temperature), against
+    the same after it was last pumped up (a rise of 7 kPa). Losing 10 kPa more than the median of the others is a slow leak.
+  - *Warnings*: losing air is a 20 kPa drop within 3 minutes, or the sensor's own flag. LOW and HIGH clear 5 kPa back the right side.
+    All but a slow leak wait until the car moves, since a cap off its valve at the pump reads nothing.
 - **Turbo timer**: power per kilogram from acceleration, gradient, drag and rolling resistance. Anything over 25 W/kg heats the turbo,
   and it cools with a 60 s time constant. Flat out it asks for 90 s.
 - **Gears** (`GearFit`): in gear, engine speed over road speed is a constant for each gear, so a log bunches up around one value per gear.
@@ -339,9 +356,9 @@ GPS (LocationManager, every fix)   Accelerometer (optional)   Demo simulator
 ```
 app/src/main/java/com/apexdash/
   core/        pure Kotlin, unit-tested: geo, model, physics, motion, gforce, road, gears, laps, perf, trip, sun, storage, sim, engine, aplog,
-               analysis (corners, lap compare, records), voice (callout wording)
+               analysis (corners, lap compare, records), voice (callout wording), tyres (sensor formats, tyre monitor, demo sensors)
   data/        settings, sessions, tracks, drag results, remembered roads, export
-  sensors/     GPS, accelerometer, demo source
+  sensors/     GPS, accelerometer, head unit temperature, tyre sensors (Bluetooth scan), demo source
   service/     EngineHost (orchestration) + foreground TelemetryService
   ui/          theme + skins, components (LED bar, G circle, dials, compass, map, sectors), screens + widgets
 app/src/test/  engine tests against simulator ground truth + Paparazzi screenshots of every screen

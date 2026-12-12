@@ -43,6 +43,7 @@ import com.apexdash.core.engine.MapModel
 import com.apexdash.core.gears.Gearing
 import com.apexdash.core.model.GSource
 import com.apexdash.core.temp.DeviceTempState
+import com.apexdash.core.tyres.TyresState
 import com.apexdash.data.LedMode
 import com.apexdash.data.PerfBook
 import com.apexdash.data.WidgetGrid
@@ -85,6 +86,8 @@ class WidgetActions(
     val stepSpeedAlarm: (up: Boolean) -> Unit = {},
     /** Asks for location access again, from SPEED when it's been turned down. */
     val requestGps: () -> Unit = {},
+    /** Asks for Bluetooth access, from the tyre widgets. */
+    val requestBluetooth: () -> Unit = {},
 )
 
 /** Everything a widget can draw from. */
@@ -104,6 +107,8 @@ class WidgetContext(
     val odometer: Odometer = Odometer(),
     /** The head unit's own temperature reading, for TEMPERATURE. */
     val deviceTemp: DeviceTempState = DeviceTempState(),
+    /** The tyre sensors, for the TYRES tab's widgets. */
+    val tyres: TyresState = TyresState(),
     /** The car's gears, if it has learned them, and where its red line starts, for GEAR LADDER. */
     val gearing: Gearing? = null,
     val redlineRpm: Int = 6_500,
@@ -245,6 +250,12 @@ fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
         WidgetType.TIMESLIP -> TimeslipWidget(ctx, modifier)
         WidgetType.SPEED_ALARM -> SpeedAlarmWidget(ctx, modifier)
         WidgetType.BREAK_TIME -> BreakTimeWidget(ctx, modifier)
+        WidgetType.TYRES -> TyresWidget(ctx, modifier)
+        WidgetType.TYRE_TEMPS -> TyreTempsWidget(ctx, modifier)
+        WidgetType.TYRE_GAIN -> TyreGainWidget(ctx, modifier)
+        WidgetType.LOWEST_TYRE -> LowestTyreWidget(ctx, modifier)
+        WidgetType.TYRE_BALANCE -> TyreBalanceWidget(ctx, modifier)
+        WidgetType.TYRE_CHECK -> TyreCheckWidget(ctx, modifier)
     }
 }
 
@@ -366,6 +377,7 @@ internal fun MiniStat(
     note: String? = null,
     align: Alignment.Horizontal = Alignment.Start,
     top: Boolean = false,
+    noteColor: Color = LocalPalette.current.label,
 ) {
     val p = LocalPalette.current
     BoxWithConstraints(modifier) {
@@ -402,7 +414,7 @@ internal fun MiniStat(
             }
             if (note != null) {
                 VSpace(2f)
-                DText(note, subSize, color = p.label, weight = FontWeight.SemiBold, tracking = 0.04f)
+                DText(note, subSize, color = noteColor, weight = FontWeight.SemiBold, tracking = 0.04f)
             }
         }
     }

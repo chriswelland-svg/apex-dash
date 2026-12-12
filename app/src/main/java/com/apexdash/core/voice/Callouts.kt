@@ -7,7 +7,12 @@ import com.apexdash.core.model.PerfKind
 import com.apexdash.core.model.PerfResult
 import com.apexdash.core.road.Bend
 import com.apexdash.core.road.BendShape
+import com.apexdash.core.tyres.KPA_PER_BAR
+import com.apexdash.core.tyres.KPA_PER_PSI
+import com.apexdash.core.tyres.TyreAlert
+import com.apexdash.core.tyres.Wheel
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * What Apex says out loud. Written for text-to-speech: tenths rather than hundredths for lap
@@ -66,6 +71,18 @@ object Callouts {
     }.joinToString(" ")
 
     fun speedAlarm(limitMps: Double, units: UnitSystem): String = "Over ${Fmt.speed(limitMps, units)}."
+
+    /** "Front left tyre losing air.", "Rear right tyre low, 24 psi." or "... 1.7 bar." */
+    fun tyre(wheel: Wheel, alert: TyreAlert, kpa: Double, units: UnitSystem): String {
+        val tyre = wheel.words.replaceFirstChar { it.uppercase() } + " tyre"
+        val pressure = if (units == UnitSystem.IMPERIAL) "${(kpa / KPA_PER_PSI).roundToInt()} psi" else "%.1f bar".f(kpa / KPA_PER_BAR)
+        return when (alert) {
+            TyreAlert.FAST_LEAK -> "$tyre losing air."
+            TyreAlert.LOW -> "$tyre low, $pressure."
+            TyreAlert.HIGH -> "$tyre high, $pressure."
+            TyreAlert.SLOW_LEAK -> "$tyre has a slow leak."
+        }
+    }
 
     /** "You've been driving 2 hours. Time for a break." or "... 2 and a half hours". */
     fun breakDue(drivenMs: Long): String {
