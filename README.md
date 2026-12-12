@@ -331,7 +331,9 @@ head unit lets apps scan Bluetooth: install *nRF Connect* from the Play Store an
 around you.
 
 Fitting them: screw a cap on each valve, open *Setup > Tyre sensors*, tap **FIND** on a wheel and unscrew that
-wheel's cap a turn until Apex finds it, then screw it back on. Do the same for the other three.
+wheel's cap a turn until Apex finds it, then screw it back on. Do the same for the other three. The tyre keeps
+its air while the cap is loose. SYTPMS caps can take a few minutes to report on a parked car, so leave the cap
+loose until Apex says it's found. Neither kind needs its phone app: Apex hears them directly.
 
 ## Faster GPS (optional)
 

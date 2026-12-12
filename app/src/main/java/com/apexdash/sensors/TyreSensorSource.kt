@@ -156,6 +156,8 @@ class TyreSensorSource(private val context: Context) {
         private val FILTERS: List<ScanFilter> = listOf(
             ScanFilter.Builder().setManufacturerData(TpmsDecoder.TPMSII_COMPANY, ByteArray(0)).build(),
             ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString(TpmsDecoder.SYTPMS_SERVICE_UUID)).build(),
+            // SYTPMS sensors also call themselves "BR": heard even if a batch leaves the service out.
+            ScanFilter.Builder().setDeviceName("BR").build(),
         )
 
         // Sensors send in short bursts, so listen all the time rather than in snatches.

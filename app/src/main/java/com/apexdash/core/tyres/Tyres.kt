@@ -406,7 +406,8 @@ class TyreMonitor(setup: TyreSetup = TyreSetup()) {
 
         /** A pressure change this big while Setup is looking (about 1 psi) is the sensor being found. */
         const val FIND_CHANGE_KPA = 7.0
-        const val FIND_TIMEOUT_MS = 120_000L
+        /** SYTPMS caps on a parked car can go a few minutes between broadcasts, so FIND waits this long. */
+        const val FIND_TIMEOUT_MS = 5 * 60_000L
         const val QUIET_AFTER_FIND_MS = 90_000L
 
         /** Down this much (about 3 psi) within [FAST_WINDOW_MS] is losing air fast. */
