@@ -153,6 +153,7 @@ class EngineHost(private val app: ApexApp) {
         applied = settings
         shown = widgetsIn(settings)
         configureSources(settings)
+        app.nowPlaying.setOn(WidgetType.MUSIC in shown)
         scope.launch { app.settings.state.collect { onSettings(it) } }
         scope.launch { app.roads.roads.collect { updateCoDriver() } }
         findGears()
@@ -178,6 +179,8 @@ class EngineHost(private val app: ApexApp) {
         demoSource?.stop()
         job?.cancel()
         deviceTempSource.stop()
+        app.nowPlaying.setOn(false)
+        app.strip.hide()
         app.voice.shutdown()
         running = false
     }
@@ -196,6 +199,7 @@ class EngineHost(private val app: ApexApp) {
         shown = widgetsIn(s)
         engine.settings = engineSettings(s)
         updateCoDriver()
+        app.nowPlaying.setOn(WidgetType.MUSIC in shown)
         findGears()
         if (prev == null || prev.demo != s.demo || prev.demoRateHz != s.demoRateHz || prev.imuEnabled != s.imuEnabled) {
             configureSources(s)

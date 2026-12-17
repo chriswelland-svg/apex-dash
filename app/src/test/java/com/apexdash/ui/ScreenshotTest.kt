@@ -2,8 +2,16 @@ package com.apexdash.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
@@ -38,15 +46,21 @@ import com.apexdash.core.temp.DeviceTemp
 import com.apexdash.core.temp.DeviceTempState
 import com.apexdash.core.temp.TempSource
 import com.apexdash.data.AppSettings
+import com.apexdash.data.AutoApp
 import com.apexdash.data.CustomLayouts
 import com.apexdash.data.CustomProfile
 import com.apexdash.data.DriveProfiles
+import com.apexdash.data.InstalledApp
 import com.apexdash.data.LedMode
 import com.apexdash.data.PerfBook
 import com.apexdash.data.PlacedWidget
 import com.apexdash.data.WidgetCategory
 import com.apexdash.data.WidgetType
 import com.apexdash.service.Banner
+import com.apexdash.service.NowPlaying
+import com.apexdash.ui.components.DText
+import com.apexdash.ui.screens.ApexStrip
+import com.apexdash.ui.screens.AutoAppPicker
 import com.apexdash.ui.screens.CustomProfilePage
 import com.apexdash.ui.screens.DashScaffold
 import com.apexdash.ui.screens.EditRail
@@ -58,12 +72,14 @@ import com.apexdash.ui.screens.ReplayView
 import com.apexdash.ui.screens.SessionDetailContent
 import com.apexdash.ui.screens.SetupActions
 import com.apexdash.ui.screens.SetupScreen
+import com.apexdash.ui.screens.StripOffer
 import com.apexdash.ui.screens.Tab
 import com.apexdash.ui.screens.TimersScreen
 import com.apexdash.ui.screens.TrackScreen
 import com.apexdash.ui.screens.WidgetContext
 import com.apexdash.ui.screens.WidgetLibrary
 import com.apexdash.ui.screens.compareLap
+import com.apexdash.ui.theme.ApexOverlayTheme
 import com.apexdash.ui.theme.ApexTheme
 import com.apexdash.ui.theme.Ignition
 import com.apexdash.ui.theme.LocalIgnition
@@ -132,7 +148,7 @@ class ScreenshotTest {
                 DashScaffold(
                     tab = tab, onTab = {}, state = state, clock = MutableStateFlow(clockMs), banner = banner, message = null,
                     driveDots = if (tab == Tab.DRIVE) allProfiles.size to profileIndex else null,
-                    overlay = overlay, railContent = railContent, content = content,
+                    onAuto = {}, overlay = overlay, railContent = railContent, content = content,
                 )
             }
         }
@@ -185,6 +201,9 @@ class ScreenshotTest {
         voice: Boolean = false,
         menu: Boolean = false,
         flash: Boolean = false,
+        song: NowPlaying? = null,
+        musicAccess: Boolean = true,
+        over: @Composable () -> Unit = {},
         tweak: (DashState) -> DashState = { it },
     ) {
         val e = engineAt(seconds, withTrack = true) {
@@ -197,7 +216,7 @@ class ScreenshotTest {
         val ctx = WidgetContext(
             s, units, true, clock, LedMode.G_LOAD, 67.0,
             map = e.mapModel(), records = pastRecords(e.lastFix!!.utcMs), perf = perfOf(e), odometer = Odometer(6_552_300.0, 37),
-            deviceTemp = deviceTemp, gearing = gearing, coDriverVoice = voice,
+            deviceTemp = deviceTemp, nowPlaying = song, musicAccess = musicAccess, gearing = gearing, coDriverVoice = voice,
         ) {}
         val rail: (@Composable ColumnScope.() -> Unit)? = if (!editing) null else {
             { EditRail(profile.name, canUndo = true, leds = profile.leds, onAdd = {}, onUndo = {}, onLeds = {}, onRename = {}, onReset = {}, onDone = {}) }
@@ -208,6 +227,7 @@ class ScreenshotTest {
                 profileIndex = index, railContent = rail,
                 overlay = {
                     if (library != null) WidgetLibrary(ctx, onPick = {}, onClose = {}, initial = library, startAt = libraryFrom)
+                    over()
                     if (menu) ProfileMenu(allProfiles, profile.id, swipe = true, onPick = {}, onDismiss = {}, pages = CustomLayouts.defaults(), onEdit = {})
                 }) {
                 Box {
@@ -467,6 +487,87 @@ class ScreenshotTest {
     @Test fun motionBig() = pageShot(Skins.Endurance, motionBig, seconds = leftCorner)
     @Test fun motionWideRally() = pageShot(Skins.Rally, motionWide, seconds = launch)
     @Test fun neonRoadBig() = onUtahTime { pageShot(Skins.Gt, roadBig, seconds = leftCorner, tweak = atSunset(8, 12.0)) }
+
+    // ---------------------------------------------------------------- music, back as a widget
+
+    /** Stand-in album art: a dusk gradient with a sun. */
+    private fun albumArt(): ImageBitmap {
+        val b = android.graphics.Bitmap.createBitmap(160, 160, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, 160f, 0xFF2B1055.toInt(), 0xFFFF6A3D.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 160f, 160f, paint)
+        paint.shader = null
+        paint.color = 0xFFFFD36E.toInt()
+        c.drawCircle(80f, 104f, 34f, paint)
+        paint.color = 0xFF14082E.toInt()
+        c.drawRect(0f, 112f, 160f, 160f, paint)
+        return b.asImageBitmap()
+    }
+
+    /** NOW PLAYING from big to its smallest, beside the song and above it. */
+    private val musicPage = page(
+        "MUSIC",
+        at(WidgetType.MUSIC, 0, 0, 5, 4), at(WidgetType.MUSIC, 0, 4, 5, 2),
+        at(WidgetType.MUSIC, 5, 0, 4, 3), at(WidgetType.MUSIC, 5, 3, 3, 3),
+        at(WidgetType.MUSIC, 9, 0, 3, 2), at(WidgetType.MUSIC, 9, 2, 3, 4),
+    )
+
+    @Test fun music() = pageShot(Skins.Motorsport, musicPage, song = NowPlaying("Night Run", "Coastline Drive", "Spotify", albumArt(), playing = true))
+    /** Paused, with a long title, artist and player name, and no artwork. */
+    @Test fun musicLongNamesGt() = pageShot(Skins.Gt, musicPage,
+        song = NowPlaying("The Unreasonably Long Road Home (Extended Midnight Version)", "The Coastline Drive Orchestra", "YouTube Music", null, playing = false))
+    /** Before notification access: ALLOW in the title row, and buttons that work anyway. */
+    @Test fun musicNotAllowedRetro() = pageShot(Skins.Retro, musicPage, musicAccess = false)
+    @Test fun musicNothingPlayingRally() = pageShot(Skins.Rally, musicPage)
+    @Test fun musicNightEndurance() = pageShot(Skins.Endurance, musicPage, night = true, song = NowPlaying("Night Run", "Coastline Drive", "Spotify", albumArt(), playing = true))
+    /** Where ALTITUDE was on DRIVE, as it was from 1.3 to 1.5. */
+    @Test fun driveMusic() = pageShot(Skins.Motorsport, CustomLayouts.drive().let { d ->
+        d.copy(widgets = d.widgets.map { if (it.type == WidgetType.ALTITUDE) it.copy(type = WidgetType.MUSIC) else it })
+    }, song = NowPlaying("Night Run", "Coastline Drive", "Spotify", albumArt(), playing = true))
+
+    // ---------------------------------------------------------------- Android Auto
+
+    private val headUnitApps = listOf(
+        "CarPlay & Android Auto", "Bluetooth", "Calculator", "Camera", "Chrome", "Files", "Maps", "Music", "Play Store", "Radio", "Settings", "Spotify", "Video",
+    ).map { InstalledApp("com.maker.${it.filter(Char::isLetter).lowercase()}/.Main", it) }
+
+    private fun autoShot(skin: Skin, overlay: @Composable () -> Unit) = pageShot(skin, CustomLayouts.drive(), over = overlay)
+
+    /** Tapping AUTO for the first time: which app, then about the strip. */
+    @Test fun autoPick() = autoShot(Skins.Motorsport) { AutoAppPicker(headUnitApps, null, onPick = {}, onDismiss = {}) }
+    @Test fun autoPickRally() = autoShot(Skins.Rally) { AutoAppPicker(headUnitApps, headUnitApps[0].component, onPick = {}, onDismiss = {}) }
+    @Test fun autoStripOffer() = autoShot(Skins.Motorsport) { StripOffer(onAllow = {}, onSkip = {}) }
+    @Test fun autoStripOfferGt() = autoShot(Skins.Gt) { StripOffer(onAllow = {}, onSkip = {}) }
+
+    /** The strip over another app, which is stood in for by a plain screen. */
+    private fun stripShot(skin: Skin, seconds: Double, large: Boolean = false, night: Boolean = false, units: UnitSystem = UnitSystem.IMPERIAL) {
+        val s = stateOf(engineAt(seconds, withTrack = false))
+        paparazzi.snapshot {
+            Box(Modifier.fillMaxSize().background(Color(0xFF22303C))) {
+                ApexOverlayTheme(night = false, skin = Skins.Motorsport, large = false) {
+                    DText("THE HEAD UNIT'S ANDROID AUTO", 36f, Modifier.align(Alignment.Center), color = Color(0xFF6C8AA3))
+                }
+                Box(Modifier.align(Alignment.TopCenter)) { ApexOverlayTheme(night, skin, large) { ApexStrip(s, units, hold = true) } }
+            }
+        }
+    }
+
+    @Test fun strip() = stripShot(Skins.Motorsport, midLapSeconds)
+    @Test fun stripBrakingRally() = stripShot(Skins.Rally, hardBraking)
+    @Test fun stripLargeGt() = stripShot(Skins.Gt, rightCorner, large = true)
+    @Test fun stripRetroMetric() = stripShot(Skins.Retro, launch, units = UnitSystem.METRIC)
+    @Test fun stripNightEndurance() = stripShot(Skins.Endurance, leftCorner, night = true)
+    @Test fun stripParked() = stripShot(Skins.Motorsport, 3.0)
+
+    @Test fun setupAndroidAuto() {
+        val e = engineAt(30.0, withTrack = false)
+        val s = stateOf(e)
+        paparazzi.snapshot { Frame(Tab.SETUP, s, e.lastFix!!.elapsedMs) {
+            SetupScreen(AppSettings(autoApp = AutoApp(headUnitApps[0].component, headUnitApps[0].name)), s, imuAvailable = false, tracks = emptyList(), driveCount = 12,
+                storageBytes = 3_400_000, version = "3.0.0", actions = SetupActions({}, {}, {}, {}, {}, {}), scroll = ScrollState(600))
+        } }
+    }
 
     /** Wide, short panels, where a number could fill the height: the lines under it must stay whole. */
     private val widePage = page(

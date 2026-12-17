@@ -149,13 +149,13 @@ class ProfilesTest {
             assertTrue(t.name, t.minH in 1..t.defH && t.defH <= WidgetGrid.ROWS)
         }
         val tabs = WidgetCategory.entries.flatMap { WidgetType.offered(it) }
-        assertEquals(WidgetType.entries.filter { it.offered }, tabs.sortedBy { it.ordinal })
-        assertEquals(62, tabs.size)
+        assertEquals(WidgetType.entries.toList(), tabs.sortedBy { it.ordinal })
+        assertEquals(63, tabs.size)
         assertEquals("titles are unique", tabs.size, tabs.map { it.title }.toSet().size)
-        assertTrue(WidgetType.MUSIC !in tabs)
     }
 
-    @Test fun musicFromOlderVersionsBecomesATripComputer() {
+    /** Music was out of Apex from 1.6 to 2.0. A page saved with it before then, and not changed since, has it back. */
+    @Test fun musicFromOlderVersionsIsBackInItsPlace() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         // As saved by 1.5: the music switch, and CRUISE with its NOW PLAYING widget.
         val saved = """{"musicTile":true,"customProfiles":[{"id":"custom-2","name":"CRUISE","widgets":[
@@ -164,10 +164,43 @@ class ProfilesTest {
             {"id":3,"type":"MUSIC","col":7,"row":3,"w":3,"h":3}]}]}"""
         val s = json.decodeFromString(AppSettings.serializer(), saved)
         val cruise = CustomLayouts.withDefaults(s.customProfiles).first { it.id == CustomLayouts.CRUISE }
-        // Same place and size, even at music's smallest (3 x 3).
-        assertEquals(w(3, WidgetType.TRIP_COMPUTER, 7, 3, 3, 3), cruise.widgets.last())
+        assertEquals(w(3, WidgetType.MUSIC, 7, 3, 3, 3), cruise.widgets.last())
         assertTrue(WidgetGrid.isValid(cruise.widgets))
-        assertEquals(WidgetType.TRIP_COMPUTER, CustomLayouts.cruise().widgets.last().type)
+        // The starting layouts don't have it: it's there to add from the picker.
+        for (page in CustomLayouts.defaults()) assertTrue(page.name, page.widgets.none { it.type == WidgetType.MUSIC })
+    }
+
+    /** On DRIVE it fits where ALTITUDE is, as it did from 1.3 to 1.5. */
+    @Test fun musicFitsInAltitudesPlaceOnDrive() {
+        val drive = CustomLayouts.drive().widgets
+        val altitude = drive.first { it.type == WidgetType.ALTITUDE }
+        val added = WidgetGrid.planAdd(WidgetGrid.remove(drive, altitude.id), WidgetType.MUSIC)!!
+        assertEquals(listOf(altitude.col, altitude.row, altitude.w, altitude.h), listOf(added.col, added.row, added.w, added.h))
+    }
+
+    /** The likely apps come first in the list, by whatever name the head unit's maker gave theirs. */
+    @Test fun findsTheHeadUnitsAndroidAuto() {
+        fun app(pkg: String, name: String) = InstalledApp("$pkg/.Main", name)
+        val apps = listOf(
+            app("com.android.settings", "Settings"), app("com.zjinnova.zlink", "ZLINK5"), app("com.apexdash", "Apex"), app("com.spotify.music", "Spotify"),
+            app("com.maker.projection", "Phone"), app("com.google.android.apps.maps", "Maps"), app("com.maker.x", "CarPlay & Android Auto"), app("com.android.settings", "Settings"),
+        )
+        assertEquals(listOf("CarPlay & Android Auto", "Phone", "ZLINK5", "Maps", "Settings", "Spotify"), AutoApps.order(apps, self = "com.apexdash").map { it.name })
+        assertEquals(listOf(true, true, true, false, false, false), AutoApps.order(apps, self = "com.apexdash").map { AutoApps.isLikely(it) })
+    }
+
+    /** Nothing's picked until you pick it. Saves from 2.0, and from the test versions that were Android Auto themselves, still load. */
+    @Test fun androidAutoStartsWithNothingPicked() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        for (saved in listOf("""{"profile":"custom-2"}""", """{"profile":"custom-2","auto":{"page":true,"phone":"x","id":"a","network":"b","password":"c","blockedAtStart":4}}""")) {
+            val s = json.decodeFromString(AppSettings.serializer(), saved)
+            assertEquals(AutoApp(), s.autoApp)
+            assertNull(s.autoApp.component)
+            assertEquals("custom-2", s.profile)
+            assertEquals("CRUISE", DriveProfiles.all(s.profileOrder, CustomLayouts.withDefaults(s.customProfiles)).last().name)
+        }
+        val picked = AppSettings(autoApp = AutoApp("com.maker.x/.Main", "Android Auto", StripSize.LARGE, asked = true, x = 0.9f, y = 1f))
+        assertEquals(picked, json.decodeFromString(AppSettings.serializer(), json.encodeToString(AppSettings.serializer(), picked)))
     }
 
     @Test fun everySkinChoiceSavesAndLoads() {

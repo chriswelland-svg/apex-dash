@@ -44,12 +44,7 @@ enum class WidgetType(
     LATERAL_BAR("LATERAL BAR", "Centre-zero cornering bar", WidgetCategory.G_FORCE, 3, 2, 4, 2),
     HEADING("HEADING", "Compass heading and tape", WidgetCategory.GAUGES, 3, 2, 3, 3),
     LAP("LAP TIMER", "Running lap, live delta, best", WidgetCategory.TRACK, 4, 2, 6, 2),
-
-    /**
-     * Retired in 1.6, when music came out of Apex. Kept so pages saved by 1.5 still load:
-     * [CustomLayouts.sanitize] swaps it for a trip computer, and the picker never offers it.
-     */
-    MUSIC("NOW PLAYING", "Retired", WidgetCategory.EVERYDAY, 3, 3, 3, 3),
+    MUSIC("NOW PLAYING", "Your music, with play and skip", WidgetCategory.EVERYDAY, 3, 2, 3, 3),
     TRIP("TRIP", "Distance this drive", WidgetCategory.EVERYDAY, 2, 1, 2, 2),
     DRIVE_TIME("DRIVE TIME", "Time since you set off", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
     AVG_SPEED("AVERAGE", "Average moving speed", WidgetCategory.EVERYDAY, 2, 1, 2, 2),
@@ -115,15 +110,12 @@ enum class WidgetType(
     BREAK_TIME("BREAK TIME", "How long since you last had a break", WidgetCategory.EVERYDAY, 2, 1, 3, 2),
     ;
 
-    /** False for retired widgets, which the picker leaves out. */
-    val offered: Boolean get() = this != MUSIC
-
-    /** Came with this version: the picker says so, since new ones go at the end of their tab. */
-    val isNew: Boolean get() = ordinal >= HELD_G.ordinal
+    /** New, or back (NOW PLAYING was away from 1.6 to 2.0): the picker says so. */
+    val isNew: Boolean get() = ordinal >= HELD_G.ordinal || this == MUSIC
 
     companion object {
         /** What the picker shows under [category], in order. */
-        fun offered(category: WidgetCategory): List<WidgetType> = entries.filter { it.offered && it.category == category }
+        fun offered(category: WidgetCategory): List<WidgetType> = entries.filter { it.category == category }
     }
 }
 
@@ -249,14 +241,10 @@ object CustomLayouts {
     fun withDefaults(saved: List<CustomProfile>): List<CustomProfile> =
         defaults().map { d -> saved.firstOrNull { it.id == d.id }?.let { sanitize(it) } ?: d }
 
-    /**
-     * Drops widgets a damaged save left overlapping or off the grid, so a page always draws, and
-     * swaps retired widgets for their replacement in the same spot (music became a trip computer).
-     */
+    /** Drops widgets a damaged save left overlapping or off the grid, so a page always draws. */
     fun sanitize(p: CustomProfile): CustomProfile {
         val kept = ArrayList<PlacedWidget>()
-        for (saved in p.widgets) {
-            val w = if (saved.type == WidgetType.MUSIC) saved.copy(type = WidgetType.TRIP_COMPUTER) else saved
+        for (w in p.widgets) {
             if (WidgetGrid.inBounds(w) && w.w >= w.type.minW && w.h >= w.type.minH && kept.none { it.overlaps(w) } && kept.none { it.id == w.id }) kept += w
         }
         val name = p.name.trim().uppercase().take(MAX_NAME).ifEmpty { default(p.id)?.name ?: "CUSTOM" }

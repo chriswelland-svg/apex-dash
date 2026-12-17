@@ -14,14 +14,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apexdash.ApexApp
 import com.apexdash.BuildConfig
+import com.apexdash.data.AutoApp
 import com.apexdash.data.CustomLayouts
 import com.apexdash.data.CustomProfile
 import com.apexdash.data.DriveProfiles
+import com.apexdash.data.InstalledApp
 import com.apexdash.data.PlacedWidget
+import com.apexdash.data.StripSize
 import com.apexdash.data.WidgetGrid
+import com.apexdash.ui.screens.AutoAppPicker
 import com.apexdash.ui.screens.ConfirmDialog
 import com.apexdash.ui.screens.CustomProfilePage
 import com.apexdash.ui.screens.DashScaffold
@@ -34,6 +40,7 @@ import com.apexdash.ui.screens.RenameDialog
 import com.apexdash.ui.screens.SessionDetailScreen
 import com.apexdash.ui.screens.SetupActions
 import com.apexdash.ui.screens.SetupScreen
+import com.apexdash.ui.screens.StripOffer
 import com.apexdash.ui.screens.Tab
 import com.apexdash.ui.screens.TimersScreen
 import com.apexdash.ui.screens.TrackScreen
@@ -68,6 +75,8 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
     val perfDemo by app.perf.demo.collectAsStateWithLifecycle()
     val records by app.records.records.collectAsStateWithLifecycle()
     val deviceTemp by host.deviceTemp.collectAsStateWithLifecycle()
+    val nowPlaying by app.nowPlaying.state.collectAsStateWithLifecycle()
+    val musicAccess by app.nowPlaying.access.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.DRIVE) }
     var openSession by rememberSaveable { mutableStateOf<String?>(null) }
@@ -148,11 +157,49 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
         }
     }
 
+    // AUTO opens the head unit's own Android Auto app, with the Apex strip over it. The first time, it asks which
+    // app that is, and about the strip; from then on it's one tap.
+    var pickingApp by remember { mutableStateOf(false) }
+    var openOncePicked by remember { mutableStateOf(false) }
+    var offeringStrip by remember { mutableStateOf(false) }
+    var openOnceBack by remember { mutableStateOf(false) }
+    var installed by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
+    fun setAuto(change: (AutoApp) -> AutoApp) = app.settings.update { it.copy(autoApp = change(it.autoApp)) }
+    fun allowStrip(): Boolean = app.strip.askPermission().also { found ->
+        if (!found) host.showMessage("Open Android Settings > Apps > Special access > Display over other apps, and allow Apex.")
+    }
+    fun openAuto() {
+        menuOpen = false
+        val a = app.settings.value.autoApp
+        when {
+            a.component == null -> {
+                openOncePicked = true
+                pickingApp = true
+            }
+            a.strip != StripSize.OFF && !a.asked && !app.strip.allowed -> offeringStrip = true
+            !app.strip.open() -> {
+                host.showMessage("${a.name ?: "That app"} isn't on this head unit any more. Pick the one to open.")
+                openOncePicked = true
+                pickingApp = true
+            }
+        }
+    }
+    LaunchedEffect(pickingApp) { if (pickingApp) installed = withContext(Dispatchers.IO) { app.strip.apps() } }
+    // Back from Android's page about the strip: carry on to Android Auto, whatever was decided there.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (openOnceBack) {
+            openOnceBack = false
+            openAuto()
+        }
+    }
+
     // Head unit Back button: close dialogs or editing, the menu or a replay, return to Drive and its
     // first profile, then leave.
     val firstProfile = profiles.first().id
-    BackHandler(enabled = editingId != null || menuOpen || openSession != null || tab != Tab.DRIVE || profile.id != firstProfile) {
+    BackHandler(enabled = pickingApp || offeringStrip || editingId != null || menuOpen || openSession != null || tab != Tab.DRIVE || profile.id != firstProfile) {
         when {
+            pickingApp -> pickingApp = false
+            offeringStrip -> offeringStrip = false
             libraryOpen -> libraryOpen = false
             renameOpen -> renameOpen = false
             resetOpen -> resetOpen = false
@@ -169,12 +216,19 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
         Odometer(real.sumOf { it.distanceM }, real.size)
     }
     val widgetActions = remember(host) {
-        WidgetActions(host::refillCup, host::runLights, host::setLevel, host::toggleCoDriverVoice, host::stepRedline, host::stepSpeedAlarm, onRequestPermission)
+        WidgetActions(
+            host::refillCup, host::runLights, host::setLevel, host::toggleCoDriverVoice, host::stepRedline, host::stepSpeedAlarm, onRequestPermission,
+            allowMusic = {
+                if (!app.nowPlaying.openAccess()) host.showMessage("Open Android Settings > Apps > Special access > Notification access, and allow Apex.")
+            },
+            previousSong = app.nowPlaying::previous, playPause = app.nowPlaying::playPause, nextSong = app.nowPlaying::next,
+        )
     }
     val widgetCtx = WidgetContext(
         state, units, settings.gHold, host.clock,
         ledMode = settings.ledMode, ledMaxSpeedMps = settings.ledMaxSpeedMps,
         map = map, records = records, perf = if (state.demo) perfDemo else perfReal, odometer = odometer, deviceTemp = deviceTemp,
+        nowPlaying = nowPlaying, musicAccess = musicAccess,
         gearing = settings.gearing, redlineRpm = settings.redlineRpm, coDriverVoice = settings.coDriverVoice, speedAlarmMps = settings.speedAlarmMps,
         actions = widgetActions, onResetG = host::resetGStats,
     )
@@ -231,10 +285,28 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                     }
                 },
                 driveDots = profiles.size to profileIndex,
+                onAuto = ::openAuto,
                 railContent = editRail,
                 overlay = {
                     val editing = editingId
                     when {
+                        pickingApp -> AutoAppPicker(installed, settings.autoApp.component, onPick = { picked ->
+                            pickingApp = false
+                            setAuto { it.copy(component = picked.component, name = picked.name) }
+                            if (openOncePicked) openAuto()
+                        }, onDismiss = { pickingApp = false })
+                        offeringStrip -> StripOffer(
+                            onAllow = {
+                                offeringStrip = false
+                                setAuto { it.copy(asked = true) }
+                                openOnceBack = allowStrip()
+                            },
+                            onSkip = {
+                                offeringStrip = false
+                                setAuto { it.copy(asked = true, strip = StripSize.OFF) }
+                                openAuto()
+                            },
+                        )
                         editing != null && libraryOpen -> WidgetLibrary(widgetCtx, onPick = { type ->
                             libraryOpen = false
                             val layout = currentCustom(editing).widgets
@@ -353,6 +425,14 @@ fun AppRoot(app: ApexApp, onRequestPermission: () -> Unit, onExit: () -> Unit) {
                                 exit = onExit,
                                 testVoice = host::testVoice,
                                 testGreeting = host::testGreeting,
+                                chooseAutoApp = {
+                                    openOncePicked = false
+                                    pickingApp = true
+                                },
+                                setStrip = { size ->
+                                    setAuto { it.copy(strip = size, asked = true) }
+                                    if (size != StripSize.OFF && !app.strip.allowed) allowStrip()
+                                },
                             ),
                             night = night,
                         )

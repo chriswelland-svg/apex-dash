@@ -80,6 +80,8 @@ fun DashScaffold(
     message: String?,
     onTabHold: ((Tab) -> Unit)? = null,
     driveDots: Pair<Int, Int>? = null,
+    /** Opens Android Auto: one button on the rail, the same from every page. */
+    onAuto: (() -> Unit)? = null,
     overlay: @Composable () -> Unit = {},
     /** Replaces the tabs (and status) with other controls, e.g. the editing toolbar. */
     railContent: (@Composable ColumnScope.() -> Unit)? = null,
@@ -88,7 +90,7 @@ fun DashScaffold(
     val p = LocalPalette.current
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Row(Modifier.fillMaxSize()) {
-            Rail(tab, onTab, onTabHold, driveDots, state, clock, railContent)
+            Rail(tab, onTab, onTabHold, driveDots, onAuto, state, clock, railContent)
             Box(Modifier.weight(1f).fillMaxHeight().padding(top = 12.u, bottom = 12.u, end = 12.u)) { content() }
         }
         AnimatedVisibility(
@@ -123,6 +125,7 @@ private fun Rail(
     onTab: (Tab) -> Unit,
     onTabHold: ((Tab) -> Unit)?,
     driveDots: Pair<Int, Int>?,
+    onAuto: (() -> Unit)?,
     state: DashState,
     clock: StateFlow<Long>,
     railContent: (@Composable ColumnScope.() -> Unit)?,
@@ -153,7 +156,7 @@ private fun Rail(
         ) {
             Wordmark()
             VSpace(22f)
-            if (railContent != null) railContent() else RailTabs(tab, onTab, onTabHold, driveDots, state, clock)
+            if (railContent != null) railContent() else RailTabs(tab, onTab, onTabHold, driveDots, onAuto, state, clock)
         }
     }
 }
@@ -175,7 +178,15 @@ private fun DrawScope.liveryRail(p: Palette, u: Float) {
 }
 
 @Composable
-private fun ColumnScope.RailTabs(tab: Tab, onTab: (Tab) -> Unit, onTabHold: ((Tab) -> Unit)?, driveDots: Pair<Int, Int>?, state: DashState, clock: StateFlow<Long>) {
+private fun ColumnScope.RailTabs(
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    onTabHold: ((Tab) -> Unit)?,
+    driveDots: Pair<Int, Int>?,
+    onAuto: (() -> Unit)?,
+    state: DashState,
+    clock: StateFlow<Long>,
+) {
     Tab.entries.forEach { t ->
         RailButton(
             t.label, t == tab,
@@ -186,6 +197,10 @@ private fun ColumnScope.RailTabs(tab: Tab, onTab: (Tab) -> Unit, onTabHold: ((Ta
         VSpace(8f)
     }
     Spacer(Modifier.weight(1f))
+    if (onAuto != null) {
+        AutoButton(onAuto)
+        VSpace(16f)
+    }
     StatusBlock(state, clock)
 }
 

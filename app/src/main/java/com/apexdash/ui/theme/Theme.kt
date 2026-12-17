@@ -1,5 +1,6 @@
 package com.apexdash.ui.theme
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -28,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -662,6 +664,20 @@ fun ApexTheme(night: Boolean, skin: Skin = Skins.Motorsport, trackMode: Boolean 
             }
         }
     }
+}
+
+/**
+ * How big design units are for something floating over another app: to suit the whole screen, as its own window
+ * is only as big as what's in it.
+ */
+fun overlayScale(screen: Configuration, large: Boolean): Float =
+    minOf(screen.screenWidthDp / 1280f, screen.screenHeightDp / 720f).coerceIn(0.4f, 3f) * (if (large) 1.35f else 1f)
+
+/** The skin, for something floating over another app: nothing behind it, and no bars to keep clear of. */
+@Composable
+fun ApexOverlayTheme(night: Boolean, skin: Skin, large: Boolean, content: @Composable () -> Unit) {
+    val dims = Dims(overlayScale(LocalConfiguration.current, large), LocalDensity.current.fontScale)
+    CompositionLocalProvider(LocalPalette provides skin.palette(night), LocalDims provides dims, LocalSkin provides skin, content = content)
 }
 
 /** A red band that sweeps across the dash as track mode switches on. Draw-only: costs nothing when idle. */
