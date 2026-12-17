@@ -47,6 +47,7 @@ import com.apexdash.data.LedMode
 import com.apexdash.data.PerfBook
 import com.apexdash.data.WidgetGrid
 import com.apexdash.data.WidgetType
+import com.apexdash.service.NowPlaying
 import com.apexdash.ui.components.ButtonStyle
 import com.apexdash.ui.components.CompassTape
 import com.apexdash.ui.components.DText
@@ -85,6 +86,11 @@ class WidgetActions(
     val stepSpeedAlarm: (up: Boolean) -> Unit = {},
     /** Asks for location access again, from SPEED when it's been turned down. */
     val requestGps: () -> Unit = {},
+    /** Opens Android's notification access page, which lets NOW PLAYING see the song. */
+    val allowMusic: () -> Unit = {},
+    val previousSong: () -> Unit = {},
+    val playPause: () -> Unit = {},
+    val nextSong: () -> Unit = {},
 )
 
 /** Everything a widget can draw from. */
@@ -104,6 +110,9 @@ class WidgetContext(
     val odometer: Odometer = Odometer(),
     /** The head unit's own temperature reading, for TEMPERATURE. */
     val deviceTemp: DeviceTempState = DeviceTempState(),
+    /** What's playing on the head unit, if Apex is allowed to see it ([musicAccess]), for NOW PLAYING. */
+    val nowPlaying: NowPlaying? = null,
+    val musicAccess: Boolean = false,
     /** The car's gears, if it has learned them, and where its red line starts, for GEAR LADDER. */
     val gearing: Gearing? = null,
     val redlineRpm: Int = 6_500,
@@ -197,8 +206,8 @@ fun DashWidget(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
         WidgetType.LATERAL_BAR -> Scaled(238f, 250f, modifier) { LateralBarTile(gi, hold, Modifier.fillMaxSize()) }
         WidgetType.HEADING -> Scaled(290f, 300f, modifier) { HeadingTile(s, Modifier.fillMaxSize()) }
         WidgetType.LAP -> LapWidget(ctx, modifier)
-        // Retired: saved pages have it swapped for a trip computer before they're drawn.
-        WidgetType.MUSIC, WidgetType.TRIP_COMPUTER -> TripComputerWidget(ctx, modifier)
+        WidgetType.MUSIC -> MusicWidget(ctx, modifier)
+        WidgetType.TRIP_COMPUTER -> TripComputerWidget(ctx, modifier)
         WidgetType.TRIP -> ValueTile("TRIP", Fmt.distance(s.trip.distanceM, units), Fmt.distanceUnit(units), modifier, fitAs = "188.8")
         WidgetType.DRIVE_TIME -> ValueTile("DRIVE TIME", Fmt.duration(s.trip.durationMs), null, modifier, fitAs = "0:00:00")
         WidgetType.AVG_SPEED -> ValueTile("AVERAGE", Fmt.speed(s.trip.avgMovingMps, units).toString(), Fmt.speedUnit(units), modifier, fitAs = "188")
@@ -288,7 +297,7 @@ fun WidgetMiniature(type: WidgetType, ctx: WidgetContext, modifier: Modifier) {
 private const val STACKED_UNIT_SPACE = 40f
 
 /** Rough width of one letter of a [Label] (spaced-out capitals), in ems, for sizing labels to fit. */
-private const val LABEL_EM = 0.68f
+internal const val LABEL_EM = 0.68f
 
 /** Rough width of one character of a list note, in ems. */
 private const val NOTE_EM = 0.55f

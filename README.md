@@ -17,9 +17,20 @@ stays plugged in.
   <img src="app/src/test/snapshots/images/com.apexdash.ui_ScreenshotTest_trackModeSweep.png" width="49%" alt="Track mode turning the dash red">
 </p>
 
-**Download:** `Apex-2.0.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
+**Download:** `Apex-3.0.0.apk` from the [latest release](https://github.com/chriswelland-svg/apex-dash/releases/latest)
 (2.0 MB, Android 8.0 or newer). How it works and why it's built this way: [DESIGN.md](DESIGN.md).
 Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapshots/images).
+
+**New in 3.0**
+- **AUTO: Android Auto in one tap, with Apex on top.** The AUTO button on the rail, the same from every page, opens the Android
+  Auto app your head unit came with, which already knows your phone. A small Apex strip floats over it with the G ball, your G and
+  which way, and your speed. **Tap the strip** to come back to Apex, **drag it** anywhere, or tap its cross to put it away until next time.
+  - The first time, it asks which app is your Android Auto, and Android asks you to allow the strip. After that it's one tap.
+  - Nothing about the other app is changed. Apex opens it just as its own icon would.
+  - *Setup > Android Auto* changes the app, makes the strip larger or turns it off.
+- **NOW PLAYING is back** as a widget (*EVERYDAY* tab): the song, its artwork, and previous / play-pause / next. The buttons
+  work straight away. To see the song, tap **ALLOW** on the widget and switch on Apex. Android calls this notification access; Apex only
+  reads what's playing.
 
 **New in 2.0**
 - **Every page is yours to edit**, DRIVE, G-FORCE and METRICS included. They're now laid out from the
@@ -239,7 +250,7 @@ Screenshots of every screen: [app/src/test/snapshots/images](app/src/test/snapsh
 ```
 
 ```bash
-"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-2.0.0.apk
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r Apex-3.0.0.apk
 ```
 
 Installing a newer APK over the old one keeps your drives, tracks and bests.
@@ -281,6 +292,9 @@ Installing a newer APK over the old one keeps your drives, tracks and bests.
 - **After a track day:** open the drive in **LOG**. **CORNERS** shows where each lap was quick or
   slow, corner by corner. Tap a corner to jump the cursor to its apex. **COMPARE** puts any lap
   against your best. Pick the lap with the L1, L2… chips.
+- **Android Auto:** tap **AUTO**. If the strip is in the way of something, drag it; it stays where you leave it. If Android says
+  anything Apex asks for is a *restricted setting* (Android 13 and newer do this for apps that didn't come from a store), open
+  Android's *Settings > Apps > Apex*, tap **⋮** and *Allow restricted settings*, then try again.
 - **Records** only count real drives. Demo drives show there only until your first real drive is
   saved, so you can try the page while parked.
 
@@ -309,13 +323,13 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk`.
 gradlew.bat testDebugUnitTest
 ```
 
-Runs the 141 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
+Runs the 144 engine tests (lap, delta, drag, rolling, braking and G-force statistics, lap compare and
 corner timing, all checked against the simulator's exact answers, plus Accessport log parsing and
 alignment, records, voice callout wording, the GPS-lock greeting, Drive profiles, the custom-profile grid and widget
 catalogue, the sun, climb, reading the head unit's temperature sensors, what moves the moving gauges, the co-driver on 40 made-up
-mountain roads, tilt from a head unit at an odd angle, and learning a car's gears from a log) and the 130 screen renders (every screen, all five skins,
+mountain roads, tilt from a head unit at an odd angle, learning a car's gears from a log, and finding the head unit's Android Auto app) and the 147 screen renders (every screen, all five skins,
 night mode, track mode, the start-up sweep, the profile menu, every profile and its editor,
-every widget at its smallest, wide and short ones, and 1024x600).
+every widget at its smallest, wide and short ones, NOW PLAYING, the AUTO strip and its first-time questions, and 1024x600).
 The renders use Android's layout renderer, which Windows Smart App Control blocks once it's fully
 on (the engine tests and the app build are unaffected). GitHub runs everything, renders included,
 for every pull request and every push to `main`: download the screens from the run's

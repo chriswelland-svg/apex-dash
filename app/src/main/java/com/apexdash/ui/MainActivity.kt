@@ -44,6 +44,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Access to what's playing may have just been granted in Android's settings.
+        app.nowPlaying.refresh()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        app.strip.apexShown()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        app.strip.apexHidden()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applyImmersive(app.settings.value.immersive)

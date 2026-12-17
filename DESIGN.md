@@ -142,9 +142,16 @@ Drive, G-Force and Metrics the same way, so there's one kind of page and one edi
     Between fixes the car carries on along it at its last speed and eases on to each new fix (`RoadGlide`).
   - *In the picker* CO-DRIVER and GEAR LADDER show an example if they have nothing of their own to show yet.
 - **The catalogue** is an enum (`WidgetType`) whose entries are never renamed or removed, since
-  saved pages store widgets by name and an unknown name would fail the whole settings file. A
-  retired widget stays in the enum, hidden from the picker, and is swapped on load: 1.6 turned
-  NOW PLAYING into a TRIP COMPUTER in the same spot (its smallest size fits inside music's).
+  saved pages store widgets by name and an unknown name would fail the whole settings file. That's
+  also what let NOW PLAYING come back under its old name after being out from 1.6 to 2.0.
+- **NOW PLAYING** shows the song, artist, artwork and player, with previous / play-pause / next.
+  - The buttons send media keys, like a steering-wheel remote, so they work with any player and need no permission.
+  - Seeing the song needs Android's notification access, which is tied to a notification listener service.
+    Apex's (`MediaListenerService`) is empty: it reads no notifications, only the open media sessions. ALLOW in the
+    widget's title row opens the Android page for it, so there's nothing in Setup.
+  - It follows every open player, since Android doesn't say when one that was already open takes over from
+    another. The one that's playing shows; a paused one stays until another starts.
+  - Players are only followed while a page has the widget. It stays offline: artwork is whatever the player hands over.
 - **Editing:** hold a page for about 0.8 s (longer than a normal long press, and only while
   the finger stays still), or tap EDIT in the DRIVE menu. Widgets keep showing live data while you
   edit. The rail becomes the toolbar (+ ADD, UNDO up to 40 steps, LEDS, NAME, RESET, DONE), so the page
@@ -153,6 +160,19 @@ Drive, G-Force and Metrics the same way, so there's one kind of page and one edi
   fits at its usual size, or the largest smaller size that does.
 - **Safety:** editing opens only below about 7 mph (demo mode excepted) and closes itself if the
   car moves off. Swiping between profiles is off while editing.
+
+**Android Auto** (3.0): AUTO on the rail opens the head unit's own Android Auto app, and a strip of Apex floats over it
+(`AutoStrip`). One button, from any page, with nothing to connect.
+
+- *Why not inside Apex:* an earlier try made Apex an Android Auto receiver itself. A phone can only be in one at a time, and the
+  head unit's own app starts by itself, takes the phone first, and can't (and shouldn't) be stopped by another app, so every drive
+  began with a tug-of-war over it. The app that already has the phone is the dependable one, so Apex opens that.
+- *The other app* is opened with the same launcher intent as its icon, and nothing else. You pick which one it is, since every maker
+  names theirs differently; likely names come first (`AutoApps`).
+- *The strip* is an overlay window (`SYSTEM_ALERT_WINDOW`, asked for once, after Apex has said what it's for). It goes up only when
+  Android Auto was opened from AUTO and comes down as Apex returns. It can't take keys or touches meant for the app under it.
+  Its cells have fixed widths so it doesn't twitch, and it keeps the place it's dragged to as a share of the screen.
+- Apex has no internet permission, so it stays offline.
 
 **Skins** (Setup): every screen is drawn from one palette + typeface + panel style, so a skin
 changes the whole dash at once.
@@ -184,8 +204,8 @@ test). Skipped if the car is already moving; can be switched off.
 - **Drive**: huge speed; G circle with your grip shape, a 2-second tail and peak markers, and big
   G readouts with the direction spelled out (LEFT/RIGHT, BRAKING/ACCEL); heading with a sliding
   compass tape; trip distance, drive time, average, max and peak G; altitude. LED strip = G-load
-  (or speed). From 1.3 to 1.5 a now-playing panel sat where altitude is. It came out in 1.6 (music
-  isn't played alongside Apex), and with it the notification-access permission it needed.
+  (or speed). From 1.3 to 1.5 a now-playing panel sat where altitude is. It's now the NOW PLAYING widget,
+  which fits in that spot but isn't there to start with.
 - **G-Force**: the G screen. A large friction circle (felt-force convention: braking pushes the
   dot up) showing your **grip shape** (the convex outline around the most G reached in every
   direction this drive), a cloud of every point driven, quarter-G rings and axis maxima.

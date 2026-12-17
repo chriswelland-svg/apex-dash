@@ -1,5 +1,6 @@
 package com.apexdash.ui.screens
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +37,7 @@ import com.apexdash.data.AppSettings
 import com.apexdash.data.LedMode
 import com.apexdash.data.NightMode
 import com.apexdash.data.SkinId
+import com.apexdash.data.StripSize
 import com.apexdash.data.VoiceMode
 import com.apexdash.ui.components.ButtonStyle
 import com.apexdash.ui.components.DText
@@ -65,6 +67,8 @@ class SetupActions(
     val exit: () -> Unit,
     val testVoice: () -> Unit = {},
     val testGreeting: () -> Unit = {},
+    val chooseAutoApp: () -> Unit = {},
+    val setStrip: (StripSize) -> Unit = {},
 )
 
 /** The longest name the greeting takes. */
@@ -81,12 +85,14 @@ fun SetupScreen(
     version: String,
     actions: SetupActions,
     night: Boolean = false,
+    /** Starts part way down, for the renders. */
+    scroll: ScrollState = rememberScrollState(),
 ) {
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.u)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.u)) {
             SkinPicker(settings.skin, night) { id -> actions.update { it.copy(skin = id) } }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("TRACK SCREEN COLORS", "Opening Track turns the dash red, like a race mode.", listOf("RED", "SKIN COLORS"),
@@ -102,6 +108,7 @@ fun SetupScreen(
                     actions.update { it.copy(profileSwipe = i == 0) }
                 }
             }
+            AutoSetting(settings, actions, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                 Setting("G READOUTS", "Hold each peak for 1.5 s so it's easy to read, or show live values.", listOf("HOLD PEAK", "LIVE"),
                     if (settings.gHold) 0 else 1, Modifier.weight(1f)) { i -> actions.update { it.copy(gHold = i == 0) } }
@@ -276,6 +283,23 @@ private fun VoiceSetting(settings: AppSettings, actions: SetupActions, modifier:
         Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
             Segmented(listOf("OFF", "LAPS", "ALL"), settings.voice.ordinal, { i -> actions.update { it.copy(voice = VoiceMode.entries[i]) } }, Modifier.weight(1f))
             DashButton("TEST", actions.testVoice, height = 58f)
+        }
+    }
+}
+
+@Composable
+private fun AutoSetting(settings: AppSettings, actions: SetupActions, modifier: Modifier) {
+    val p = LocalPalette.current
+    val a = settings.autoApp
+    Tile(modifier.height(SETTING_H.u), label = "ANDROID AUTO", labelRight = a.name, labelRightColor = p.textDim) {
+        VSpace(8f)
+        DText("AUTO opens the head unit's own Android Auto app. The strip floats over it with your G and speed: tap it to come back, drag it anywhere.", 21f,
+            color = p.textDim, weight = FontWeight.Medium, maxLines = 2)
+        Spacer(Modifier.weight(1f))
+        VSpace(12f)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
+            Segmented(listOf("STRIP", "LARGE STRIP", "NO STRIP"), a.strip.ordinal, { i -> actions.setStrip(StripSize.entries[i]) }, Modifier.weight(1f))
+            DashButton(if (a.component == null) "CHOOSE APP" else "CHANGE APP", actions.chooseAutoApp, height = 58f)
         }
     }
 }

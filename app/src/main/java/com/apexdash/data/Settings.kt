@@ -68,6 +68,8 @@ data class AppSettings(
     val redlineRpm: Int = 6_500,
     /** SPEED ALARM's limit. The alarm is only on while a page has the widget. */
     val speedAlarmMps: Double = 80 * MPH_TO_MPS,
+    /** Which of the head unit's apps AUTO opens, and the strip over it. */
+    val autoApp: AutoApp = AutoApp(),
 )
 
 class SettingsStore(context: Context) {
